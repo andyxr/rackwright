@@ -51,6 +51,17 @@ button.danger:hover:not(:disabled) { border-color: var(--error); color: var(--er
 .field.lines { align-items: start; }
 textarea { font: inherit; color: inherit; background: #0f1217; border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; resize: vertical; min-width: 0; }
 .hint.error { color: var(--error); }
+.colorfield { display: grid; grid-template-columns: 1fr 18px; gap: 6px; align-items: center; }
+.swatch { width: 18px; height: 18px; border-radius: 3px; border: 1px solid var(--line); background-image: linear-gradient(45deg, #333 25%, transparent 25%, transparent 75%, #333 75%); }
+.swatch.bad { outline: 2px solid var(--error); }
+.theme-rows { display: grid; gap: 4px; margin-bottom: 6px; }
+.theme-row { display: grid; grid-template-columns: 26px 1fr 1.2fr 20px 22px; gap: 4px; align-items: center; }
+.theme-row input[type=color] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--line); background: none; }
+.theme-row .uses { color: var(--dim); font-size: 11px; text-align: right; }
+.theme-row.font .fstatus { width: 10px; height: 10px; border-radius: 50%; justify-self: center; background: var(--dim); }
+.fstatus.loaded { background: var(--ok) !important; }
+.fstatus.missing, .fstatus.invalid { background: var(--warn) !important; }
+input.mono { font-family: ui-monospace, monospace; font-size: 12px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
 .grid2 .field { grid-template-columns: 62px 1fr; }
 ul.summary { margin: 6px 0; padding-left: 16px; font-size: 12px; color: var(--dim); }
@@ -64,6 +75,9 @@ ul.summary li.warn { color: var(--warn); }
 
 .stage { grid-area: stage; display: grid; grid-template-rows: 1fr 140px; min-width: 0; min-height: 0; }
 .canvas { position: relative; overflow: hidden; background: #0c0e12; touch-action: none; cursor: grab; user-select: none; }
+.canvas { cursor: default; }
+.canvas.panning, .canvas.panning .item, .canvas.panning text.label { cursor: grab; }
+.canvas .marquee { fill: #4fa8ff1a; stroke: var(--accent); stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .canvas .item { cursor: move; }
 .canvas text.label { cursor: move; user-select: none; }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }

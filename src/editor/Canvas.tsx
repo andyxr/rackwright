@@ -6,6 +6,7 @@ import { BY_CLASS, LIGHT_MM, lightSize } from '../core/components.ts';
 import { onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
 import { Glyph } from './Glyph.tsx';
 import { resolveColor } from './colors.ts';
+import { fontCss } from './fonts.ts';
 import { addWidget, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import type { Label } from '../core/types.ts';
 
@@ -13,7 +14,10 @@ export interface Show { grid: boolean; labels: boolean; artwork: boolean }
 interface View { tx: number; ty: number; s: number }
 type Drag =
   | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean }
-  | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean };
+  | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean }
+  | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean };
+
+interface Rect { x0: number; y0: number; x1: number; y1: number }
 
 interface Props {
   skin: Skin;
@@ -34,6 +38,9 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const space = useRef(false);
+  const [panning, setPanning] = useState(false);
   const W = skin.module.hp * HP_MM;
   const grid = skin.editor?.grid ?? 0.5;
   const snap = skin.editor?.snap ?? true;
@@ -61,6 +68,19 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
+  // Space held: left-drag pans (as in most design tools).
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || (e.target as HTMLElement).closest('input, textarea, select, button')) return;
+      e.preventDefault();
+      if (!space.current) { space.current = true; setPanning(true); }
+    };
+    const up = (e: KeyboardEvent) => { if (e.code === 'Space') { space.current = false; setPanning(false); } };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }, []);
+
   const toMm = (e: { clientX: number; clientY: number }) => {
     const r = wrap.current!.getBoundingClientRect();
     return { x: (e.clientX - r.left - view.tx) / view.s, y: (e.clientY - r.top - view.ty) / view.s };
@@ -69,7 +89,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
   const isSel = (kind: CanvasSel['kind'], i: number) => sel.some(s => s.kind === kind && s.i === i);
 
   const startItem = (kind: CanvasSel['kind'], i: number) => (e: RPE) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || space.current) return; // let the background handler pan
     e.stopPropagation();
     const cur = onCanvas(sel);
     let next: CanvasSel[] = cur;
@@ -95,15 +115,43 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     dispatch({ type: 'checkpoint' });
   };
 
+  // Background: middle button or space+left pans; left drags a selection rectangle; a plain click deselects.
   const onDown = (e: RPE) => {
-    if (e.button !== 0 && e.button !== 1) return;
-    drag.current = { mode: 'pan', cx: e.clientX, cy: e.clientY, tx: view.tx, ty: view.ty, moved: false };
+    if (e.button === 1 || (e.button === 0 && space.current)) {
+      e.preventDefault();
+      drag.current = { mode: 'pan', cx: e.clientX, cy: e.clientY, tx: view.tx, ty: view.ty, moved: false };
+    } else if (e.button === 0) {
+      const p = toMm(e);
+      drag.current = { mode: 'marquee', x0: p.x, y0: p.y, add: e.shiftKey || e.ctrlKey, moved: false };
+    } else return;
     wrap.current!.setPointerCapture(e.pointerId);
+  };
+
+  const rectOf = (d: { x0: number; y0: number }, p: { x: number; y: number }): Rect =>
+    ({ x0: Math.min(d.x0, p.x), y0: Math.min(d.y0, p.y), x1: Math.max(d.x0, p.x), y1: Math.max(d.y0, p.y) });
+
+  // Items whose centre (labels: anchor) is inside the rectangle.
+  const hits = (r: Rect): CanvasSel[] => {
+    const inside = (x: number, y: number) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+    const out: CanvasSel[] = [];
+    skin.widgets.forEach((w, i) => {
+      const cx = w.type === 'display' ? w.x + (w.w ?? 0) / 2 : w.x, cy = w.type === 'display' ? w.y + (w.h ?? 0) / 2 : w.y;
+      if (inside(cx, cy)) out.push({ kind: 'widget', i });
+    });
+    if (show.labels) (skin.labels ?? []).forEach((l, i) => { if (inside(l.x, l.y)) out.push({ kind: 'label', i }); });
+    return out;
   };
 
   const onMove = (e: RPE) => {
     const d = drag.current;
     if (!d) return;
+    if (d.mode === 'marquee') {
+      const p = toMm(e);
+      if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) * view.s < 4) return;
+      d.moved = true;
+      setMarquee(rectOf(d, p));
+      return;
+    }
     if (d.mode === 'pan') {
       const dx = e.clientX - d.cx, dy = e.clientY - d.cy;
       if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
@@ -124,11 +172,18 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     });
   };
 
-  const onUp = () => {
+  const onUp = (e: RPE) => {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
-    if (d.mode === 'pan' && !d.moved) dispatch({ type: 'select', sel: [] });
+    if (d.mode === 'marquee') {
+      setMarquee(null);
+      if (!d.moved) { if (!d.add) dispatch({ type: 'select', sel: [] }); return; }
+      const found = hits(rectOf(d, toMm(e)));
+      const base = d.add ? onCanvas(sel) : [];
+      dispatch({ type: 'select', sel: [...base, ...found.filter(f => !base.some(b => b.kind === f.kind && b.i === f.i))] });
+      return;
+    }
     if (d.mode === 'move' && !d.moved) dispatch({ type: 'dropCheckpoint' });
   };
 
@@ -160,7 +215,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
   return (
     <div
       ref={wrap}
-      className="canvas"
+      className={'canvas' + (panning ? ' panning' : '')}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -185,6 +240,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
           {show.labels && (skin.labels ?? []).map((l, i) => (
             <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} onDown={startItem('label', i)} />
           ))}
+          {marquee && <rect className="marquee" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} strokeWidth={1 / view.s} />}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
       </svg>
@@ -226,7 +282,7 @@ function LabelView({ l, skin, selected, onDown }: { l: Label; skin: Skin; select
       letterSpacing={l.letterSpacing}
       textAnchor={l.align === 'left' ? 'start' : l.align === 'right' ? 'end' : 'middle'}
       dominantBaseline="central"
-      fontFamily={l.font === 'display' ? 'var(--font-display)' : 'var(--font-text)'}
+      fontFamily={fontCss(l.font)}
       fill={resolveColor(l.color, skin, '#ffffff')}
       onPointerDown={onDown}
     >{l.text}</text>

@@ -18,7 +18,8 @@ Rack's component SVGs are served from your Rack install (default `C:/Program Fil
 API, so use Chrome or Edge.
 
 What works: the panel artwork, with widgets drawn from Rack's own SVGs and the labels drawn on top. You can pan
-(drag the background) and zoom (wheel). Click or shift-click to select, then drag to move with grid snap. Labels
+(space+drag or middle-drag) and zoom (wheel). Click, shift-click or drag a rectangle on the background to
+select, then drag to move with grid snap. Labels
 tied to a widget with `for` move with it. Arrow keys nudge (shift moves 10x). Delete removes the selection, and
 Ctrl+Z / Ctrl+Y undo and redo. You can drag components from the palette or double-click them; a new control
 appends a new interface entry. The inspector edits widgets, labels and module settings, renames enum ids (it
@@ -41,7 +42,11 @@ group's next unplaced index if there is one. If not, an unpublished group grows 
 that's full spins off a new group instead (FX -> FX_1, shared by its param, input and light). The inspector
 lists those changes before you apply them.
 
-Not yet: theme fonts (labels use system fonts), a theme/colour editor, marquee selection.
+**Theme** (inspector, with nothing selected): add, recolour, rename and delete theme colours and fonts. Renaming
+updates every `@name` and font reference, and anything still in use can't be deleted. Colour fields elsewhere
+suggest the theme's `@names` and Rack's stock light colours, with a swatch. Fonts load as real font faces so
+labels preview in the module's type. Their paths are relative to the plugin root, so either pick the plugin
+folder (Theme fonts > Plugin folder) or start the dev server with `PLUGIN_DIR=../your-plugin npm run dev`.
 
 ## Layout
 
