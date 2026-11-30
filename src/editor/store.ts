@@ -1,0 +1,76 @@
+// Editor state: the skin being edited, undo history and selection. Edits clone, mutate, replace.
+import type { Skin } from '../core/types.ts';
+
+export type SelItem = { kind: 'widget' | 'label'; i: number };
+
+export interface Source {
+  kind: 'example' | 'folder';
+  name: string;                          // skin file name
+  dir?: FileSystemDirectoryHandle;       // folder the skin lives in (artwork resolves against it)
+  file?: FileSystemFileHandle;
+  siblings?: string[];                   // other *.skin.json in the same folder
+}
+
+export interface State {
+  skin: Skin | null;
+  source: Source | null;
+  past: Skin[];
+  future: Skin[];
+  sel: SelItem[];
+  dirty: boolean;
+  loadCount: number;                     // bumps on load, so the canvas re-fits
+}
+
+export type Action =
+  | { type: 'load'; skin: Skin; source: Source }
+  | { type: 'edit'; fn: (draft: Skin) => void; history?: boolean; sel?: SelItem[] }
+  | { type: 'checkpoint' }
+  | { type: 'dropCheckpoint' }
+  | { type: 'select'; sel: SelItem[] }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'saved'; source: Source };
+
+const LIMIT = 200;
+
+export const initial: State = { skin: null, source: null, past: [], future: [], sel: [], dirty: false, loadCount: 0 };
+
+const validSel = (sel: SelItem[], skin: Skin) =>
+  sel.filter(s => s.i < (s.kind === 'widget' ? skin.widgets.length : (skin.labels?.length ?? 0)));
+
+export function reducer(s: State, a: Action): State {
+  switch (a.type) {
+    case 'load':
+      return { ...initial, skin: a.skin, source: a.source, loadCount: s.loadCount + 1 };
+    case 'edit': {
+      if (!s.skin) return s;
+      const draft = structuredClone(s.skin);
+      a.fn(draft);
+      const keep = a.history === false;
+      return {
+        ...s, skin: draft, dirty: true,
+        past: keep ? s.past : [...s.past, s.skin].slice(-LIMIT),
+        future: keep ? s.future : [],
+        sel: validSel(a.sel ?? s.sel, draft),
+      };
+    }
+    case 'checkpoint':
+      return s.skin ? { ...s, past: [...s.past, s.skin].slice(-LIMIT), future: [] } : s;
+    case 'dropCheckpoint':
+      return { ...s, past: s.past.slice(0, -1) };
+    case 'select':
+      return { ...s, sel: a.sel };
+    case 'undo': {
+      const prev = s.past.at(-1);
+      if (!prev || !s.skin) return s;
+      return { ...s, skin: prev, past: s.past.slice(0, -1), future: [s.skin, ...s.future], dirty: true, sel: validSel(s.sel, prev) };
+    }
+    case 'redo': {
+      const next = s.future[0];
+      if (!next || !s.skin) return s;
+      return { ...s, skin: next, past: [...s.past, s.skin], future: s.future.slice(1), dirty: true, sel: validSel(s.sel, next) };
+    }
+    case 'saved':
+      return { ...s, source: a.source, dirty: false };
+  }
+}

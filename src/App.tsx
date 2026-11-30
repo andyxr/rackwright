@@ -1,0 +1,147 @@
+import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react';
+import schema from '../schema/skin.schema.json';
+import { makeValidator } from './core/validate.ts';
+import { reducer, initial } from './editor/store.ts';
+import { Canvas, type Show } from './editor/Canvas.tsx';
+import { Palette } from './editor/Palette.tsx';
+import { Inspector } from './editor/Inspector.tsx';
+import { Problems } from './editor/Problems.tsx';
+import { removeSelected, round3 } from './editor/ops.ts';
+import * as io from './editor/io.ts';
+
+const validate = makeValidator(schema);
+
+export function App() {
+  const [state, dispatch] = useReducer(reducer, initial);
+  const { skin, source, sel, dirty } = state;
+  const [show, setShow] = useState<Show>({ grid: true, labels: true, artwork: true });
+  const [assets, setAssets] = useState<Record<string, string | undefined>>({});
+  const [fitKey, setFitKey] = useState(0);
+  const [status, setStatus] = useState('');
+
+  const deferred = useDeferredValue(skin);
+  const result = useMemo(() => (deferred ? validate(deferred) : null), [deferred]);
+
+  // Resolve artwork and display previews against wherever the skin came from.
+  const refs = useMemo(() => (skin ? [skin.artwork.src, ...skin.widgets.flatMap(w => (w.preview ? [w.preview] : []))] : []), [skin]);
+  const refsKey = refs.join('|');
+  useEffect(() => {
+    if (!source) return;
+    let live = true;
+    const made: string[] = [];
+    Promise.all(refs.map(async r => [r, await io.assetUrl(source, r)] as const)).then(pairs => {
+      pairs.forEach(([, u]) => u?.startsWith('blob:') && made.push(u));
+      if (live) setAssets(Object.fromEntries(pairs));
+    });
+    return () => { live = false; made.forEach(u => URL.revokeObjectURL(u)); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, refsKey]);
+
+  useEffect(() => { setFitKey(k => k + 1); }, [state.loadCount]);
+
+  const run = useCallback(async (what: string, fn: () => Promise<void>) => {
+    try { await fn(); } catch (e) {
+      if ((e as Error).name !== 'AbortError') setStatus(what + ' failed: ' + (e as Error).message);
+    }
+  }, []);
+
+  const confirmDiscard = () => !dirty || confirm('Discard unsaved changes?');
+
+  const loadExample = () => run('Load example', async () => {
+    if (!confirmDiscard()) return;
+    const { skin, source } = await io.loadExample();
+    dispatch({ type: 'load', skin, source });
+    setStatus('Loaded the Tracker example. Saving it asks where to write.');
+  });
+  const openFolder = () => run('Open', async () => {
+    if (!confirmDiscard()) return;
+    const { dir, names } = await io.pickFolder();
+    if (!names.length) { setStatus('No *.skin.json in ' + dir.name); return; }
+    const r = await io.loadFromFolder(dir, names[0], names);
+    dispatch({ type: 'load', ...r });
+    setStatus('Opened ' + dir.name + '/' + names[0]);
+  });
+  const switchSkin = (name: string) => run('Open', async () => {
+    if (!source?.dir || !confirmDiscard()) return;
+    dispatch({ type: 'load', ...(await io.loadFromFolder(source.dir, name, source.siblings ?? [])) });
+  });
+  const save = useCallback(() => run('Save', async () => {
+    if (!skin || !source) return;
+    const next = await io.save(skin, source);
+    dispatch({ type: 'saved', source: next });
+    setStatus('Saved ' + next.name + (result?.errors.length ? ' (with ' + result.errors.length + ' validation errors)' : ''));
+  }), [skin, source, result, run]);
+
+  useEffect(() => { void loadExample(); /* start on the example */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
+      else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
+      else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
+      else if (mod && e.key.toLowerCase() === 'a' && skin) {
+        e.preventDefault();
+        dispatch({ type: 'select', sel: skin.widgets.map((_, i) => ({ kind: 'widget' as const, i })) });
+      }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) dispatch({ type: 'edit', fn: d => removeSelected(d, sel), sel: [] });
+      else if (e.key === 'Escape') dispatch({ type: 'select', sel: [] });
+      else if (e.key.startsWith('Arrow') && sel.length && skin) {
+        e.preventDefault();
+        const step = (skin.editor?.grid ?? 0.5) * (e.shiftKey ? 10 : 1);
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        dispatch({ type: 'edit', fn: d => { for (const s of sel) { const o = s.kind === 'widget' ? d.widgets[s.i] : d.labels![s.i]; o.x = round3(o.x + dx); o.y = round3(o.y + dy); } } });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sel, skin, save]);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const toggle = (k: keyof Show) => setShow(s => ({ ...s, [k]: !s[k] }));
+
+  return (
+    <div className="app">
+      <header className="toolbar">
+        <strong>{skin ? skin.module.name : 'rack-skin-editor'}{dirty ? ' •' : ''}</strong>
+        {source?.siblings && source.siblings.length > 1 && (
+          <select value={source.name} onChange={e => switchSkin(e.target.value)}>
+            {source.siblings.map(n => <option key={n}>{n}</option>)}
+          </select>
+        )}
+        <span className="sep" />
+        <button onClick={openFolder} disabled={!io.canUseFolders()} title={io.canUseFolders() ? 'Open a folder containing *.skin.json' : 'Needs Chrome or Edge'}>Open folder…</button>
+        <button onClick={loadExample}>Example</button>
+        <button onClick={save} disabled={!skin}>Save</button>
+        <span className="sep" />
+        <button onClick={() => dispatch({ type: 'undo' })} disabled={!state.past.length}>Undo</button>
+        <button onClick={() => dispatch({ type: 'redo' })} disabled={!state.future.length}>Redo</button>
+        <span className="sep" />
+        <button onClick={() => setFitKey(k => k + 1)}>Fit</button>
+        {(['artwork', 'labels', 'grid'] as const).map(k => (
+          <label key={k} className="check"><input type="checkbox" checked={show[k]} onChange={() => toggle(k)} />{k}</label>
+        ))}
+        <span className="status">{status}</span>
+      </header>
+      {skin ? (
+        <>
+          <Palette skin={skin} dispatch={dispatch} />
+          <main className="stage">
+            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} />
+            <Problems result={result} dispatch={dispatch} />
+          </main>
+          <Inspector skin={skin} sel={sel} dispatch={dispatch} />
+        </>
+      ) : <main className="empty">Loading…</main>}
+    </div>
+  );
+}

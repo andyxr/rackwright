@@ -4,23 +4,45 @@ A drag-and-drop editor for designing VCV Rack module panels **before** the modul
 artwork, drop real Rack components onto it, name them, set the theme, and save a skin file. A plugin's own
 generator turns that file into the module's C++ scaffolding, so the panel you designed is the module you build.
 
-Status: the file format is drafted ([SPEC.md](SPEC.md)); the editor itself isn't built yet.
+Status: the file format is drafted ([SPEC.md](SPEC.md)); the editor is scaffolded (see below).
+
+## Editor
+
+```
+npm install
+npm run dev        # http://localhost:5173, opens on the Tracker example
+```
+
+Rack's component SVGs are served from your Rack install (default `C:/Program Files/VCV/Rack2Free`; set
+`RACK_DIR` to override), not copied into this repo. Opening and saving folders uses the File System Access
+API, so use Chrome or Edge.
+
+What works: the panel artwork, with widgets drawn from Rack's own SVGs and the labels drawn on top. You can pan
+(drag the background) and zoom (wheel). Click or shift-click to select, then drag to move with grid snap. Labels
+tied to a widget with `for` move with it. Arrow keys nudge (shift moves 10x). Delete removes the selection, and
+Ctrl+Z / Ctrl+Y undo and redo. You can drag components from the palette or double-click them; a new control
+appends a new interface entry. The inspector edits widgets, labels and module settings, renames enum ids (it
+updates the references too), and greys out frozen published entries. With several items selected you can align
+and distribute them. Validation runs live, and you can click a problem to select the widget it's about. Open a
+folder of `*.skin.json` and save back to it, or save the example somewhere else.
+
+Not yet: theme fonts (labels use system fonts), a theme/colour editor, full interface editing (config, names
+per index, reordering new entries), duplicate/array tools, marquee selection.
 
 ## Layout
 
 - `SPEC.md`: the skin file format.
 - `schema/skin.schema.json`: JSON Schema for it.
-- `tools/validate.mjs`: schema + semantic checks (references, overlaps, panel bounds, published-interface rule).
+- `src/core/`: types, `check.ts` (semantic rules) and `validate.ts` (schema + check), shared by the CLI and the editor.
+- `src/editor/`: the editor UI (React + Vite).
+- `tools/validate.mjs`: CLI validator (`node tools/validate.mjs <file> [--against=<older>]`; Node >= 22.18).
 - `examples/Tracker.skin.json`: a real 42 HP module in the format.
 
-```
-npm install
-npm run validate
-```
+`npm run validate` checks the example; `npm run build` type-checks and builds.
 
 ## Plan
 
-1. Spec + validator (this).
-2. Editor: load artwork, choose HP, component palette from Rack's ComponentLibrary, drag/snap/align,
+1. Spec + validator. Done.
+2. Editor (scaffolded): load artwork, choose HP, component palette from Rack's ComponentLibrary, drag/snap/align,
    inspector for interface entries, labels, theme; live validation; save/load skin files.
 3. Plugin-side generator (lives in each plugin repo, since it knows that plugin's conventions).
