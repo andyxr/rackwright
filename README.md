@@ -96,7 +96,7 @@ rack-skin-editor. Here's the whole loop:
 
     This sets up everything: the skin file, the panel SVG (copied from `tools/templates/panel-<hp>hp.svg` if there is one, else a
     plain placeholder in the house colours), the `C++` files, a docs page, and the entries in
-    `plugin.json` ++and the plugin registration. It builds straight away as an empty module. The slug also names the `C++`
+    `plugin.json` and the plugin registration. It builds straight away as an empty module. The slug also names the `C++`
     struct, so use only letters, digits and `_` (`TapeDelay`, not `Tape-Delay`). Add `--dry-run` to see what it
     would create without writing anything.
 2. **Draw the panel artwork.** Edit `res/Delay.svg`, the module's own copy of the template, in your usual tool. Leave
