@@ -53,16 +53,21 @@ folder (Theme fonts > Plugin folder) or start the dev server with `PLUGIN_DIR=..
 
 ## Workflow: a brand new module (ljomi-systems)
 
-How the editor fits with a plugin that has a skin generator, using ljomi-systems as the example. Here's the whole loop:
+How the editor fits with a plugin that has a skin generator, using ljomi-systems as the example. The `node tools/...`
+and `sh build.sh` commands below are the plugin's own scripts: run them from the `ljomi-systems` folder, not from
+rack-skin-editor. Here's the whole loop:
 
-1. **Create the module (once)**
+1. **Create the module (once).** From the `ljomi-systems` folder:
 
    ```
+   cd ../ljomi-systems
    node tools/new_module.mjs Delay --hp=10 --desc="Tape delay" --tags=Delay
    ```
 
    This sets up everything: the skin file, a starter panel SVG, the C++ files, a docs page, and the entries in
-   `plugin.json` and the plugin registration. It builds straight away as an empty module.
+   `plugin.json` and the plugin registration. It builds straight away as an empty module. The slug also names the C++
+   struct, so use only letters, digits and `_` (`TapeDelay`, not `Tape-Delay`). Add `--dry-run` to see what it
+   would create without writing anything.
 
 2. **Draw the panel artwork.** Edit `res/Delay.svg` in your usual tool. Keep text out of it; labels come from the
    skin. `node tools/check_panel.mjs` lints it.
@@ -71,7 +76,7 @@ How the editor fits with a plugin that has a skin generator, using ljomi-systems
    pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and
    buttons, name them, set ranges and add labels, then **Save**.
 
-4. **Regenerate the C++ from the skin.** Do this after every save in the editor:
+4. **Regenerate the C++ from the skin.** Do this after every save in the editor, from the `ljomi-systems` folder:
 
    ```
    node tools/gen_skin.mjs design/delay/Delay.skin.json
