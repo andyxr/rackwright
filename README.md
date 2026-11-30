@@ -33,7 +33,15 @@ it among the unpublished entries, or delete it. You can also place its elements:
 onto the panel, or click Place. In the inspector with nothing selected, "Mark interface as published" freezes
 the current interface for a release.
 
-Not yet: theme fonts (labels use system fonts), a theme/colour editor, duplicate/array tools, marquee selection.
+**Duplicate / array** (inspector, with anything on the panel selected): Duplicate (Ctrl+D) copies the selection one
+selection-width to the right. Array makes a grid of copies (columns x rows, at the spacing you set) and previews
+them on the panel before you apply it. Labels tied to a copied widget (`for`) come along and are retargeted, and
+"Number labels" turns "Lane 1" into Lane 2, 3, and so on. Each copy gets its own interface element. It uses the
+group's next unplaced index if there is one. If not, an unpublished group grows its count; a published group
+that's full spins off a new group instead (FX -> FX_1, shared by its param, input and light). The inspector
+lists those changes before you apply them.
+
+Not yet: theme fonts (labels use system fonts), a theme/colour editor, marquee selection.
 
 ## Layout
 
@@ -44,7 +52,8 @@ Not yet: theme fonts (labels use system fonts), a theme/colour editor, duplicate
 - `tools/validate.mjs`: CLI validator (`node tools/validate.mjs <file> [--against=<older>]`; Node >= 22.18).
 - `examples/Tracker.skin.json`: a real 42 HP module in the format.
 
-`npm run validate` checks the example; `npm run build` type-checks and builds.
+`npm run validate` checks the example, `npm test` runs the unit tests (Node's test runner), and `npm run build`
+type-checks and builds.
 
 ## Plan
 

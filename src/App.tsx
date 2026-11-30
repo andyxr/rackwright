@@ -5,7 +5,8 @@ import { reducer, initial, onCanvas } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
-import { Inspector } from './editor/Inspector.tsx';
+import { Inspector, duplicateOffset } from './editor/Inspector.tsx';
+import { replicate, type Offset } from './editor/ops.ts';
 import { Problems } from './editor/Problems.tsx';
 import { removeSelected, round3 } from './editor/ops.ts';
 import * as io from './editor/io.ts';
@@ -20,6 +21,7 @@ export function App() {
   const [fitKey, setFitKey] = useState(0);
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState<'components' | 'interface'>('components');
+  const [ghosts, setGhosts] = useState<Offset[]>([]);
   // Selecting an interface group (from the inspector or a problem) shows the interface tab.
   const groupSelected = sel.some(s => s.kind === 'group');
   useEffect(() => { if (groupSelected) setTab('interface'); }, [groupSelected]);
@@ -88,6 +90,12 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
       else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
+      else if (mod && e.key.toLowerCase() === 'd' && skin && onCanvas(sel).length) {
+        e.preventDefault();
+        const cs = onCanvas(sel), o = duplicateOffset(skin, cs);
+        const made = replicate(structuredClone(skin), cs, [o]);
+        dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o]); }, sel: made });
+      }
       else if (mod && e.key.toLowerCase() === 'a' && skin) {
         e.preventDefault();
         dispatch({ type: 'select', sel: skin.widgets.map((_, i) => ({ kind: 'widget' as const, i })) });
@@ -148,10 +156,10 @@ export function App() {
             {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
           </aside>
           <main className="stage">
-            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} />
+            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} />
             <Problems result={result} skin={skin} dispatch={dispatch} />
           </main>
-          <Inspector skin={skin} sel={sel} dispatch={dispatch} />
+          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} />
         </>
       ) : <main className="empty">Loading…</main>}
     </div>

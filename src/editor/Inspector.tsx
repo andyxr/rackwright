@@ -7,6 +7,7 @@ import { onCanvas, type Action, type SelItem } from './store.ts';
 import { ENTRY_DND } from './Canvas.tsx';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import {
+  bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
   centre, deleteGroup, entryName, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
   renameGroup, setCount, setNaming,
 } from './ops.ts';
@@ -63,7 +64,7 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section><h3>{title}</h3>{children}</section>;
 
-export function Inspector({ skin, sel, dispatch }: { skin: Skin; sel: SelItem[]; dispatch: D }) {
+export function Inspector({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void }) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
   const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
   const canvas = onCanvas(sel);
@@ -74,6 +75,7 @@ export function Inspector({ skin, sel, dispatch }: { skin: Skin; sel: SelItem[];
       {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
       {canvas.length > 1 && <MultiPanel skin={skin} sel={canvas} edit={edit} />}
+      {canvas.length > 0 && <ArraySection key={canvas.map(s => s.kind[0] + s.i).join()} skin={skin} sel={canvas} dispatch={dispatch} onPreview={onPreview} />}
     </aside>
   );
 }
@@ -329,4 +331,63 @@ export function GroupEditor({ skin, t, i, dispatch, compact, current }: {
       )}
     </>
   );
+}
+
+/** Offset for a plain duplicate: one selection-width to the right, on the grid. */
+export function duplicateOffset(skin: Skin, sel: ReturnType<typeof onCanvas>): Offset {
+  const b = bounds(skin, sel);
+  const g = skin.editor?.grid ?? 0.5;
+  return { dx: b ? Math.ceil((b.x1 - b.x0 + 2) / g) * g : 10, dy: 0 };
+}
+
+function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: ReturnType<typeof onCanvas>; dispatch: D; onPreview: (o: Offset[]) => void }) {
+  const g = skin.editor?.grid ?? 0.5;
+  const b = bounds(skin, sel)!;
+  const step = (v: number) => round3(Math.ceil((v + 2) / g) * g);
+  const [cols, setCols] = useState(1);
+  const [rows, setRows] = useState(1);
+  const [sx, setSx] = useState(step(b.x1 - b.x0));
+  const [sy, setSy] = useState(step(b.y1 - b.y0));
+  const [numberLabels, setNumberLabels] = useState(true);
+  const offsets = gridOffsets(Math.max(1, cols), Math.max(1, rows), sx, sy);
+  const key = JSON.stringify(offsets);
+  useEffect(() => { onPreview(offsets); return () => onPreview([]); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const summary = offsets.length ? describeReplicate(skin, sel, offsets) : [];
+  const intIn = (v: string) => Math.min(64, Math.max(1, Math.round(Number(v) || 1)));
+
+  const apply = (offs: Offset[]) => dispatch({
+    type: 'edit',
+    fn: d => { replicate(d, sel, offs, numberLabels); },
+    // select originals and copies, so the whole array can be moved at once
+    sel: [...sel, ...simulateNewSel(skin, sel, offs)],
+  });
+
+  return (
+    <Section title="Duplicate / array">
+      <div className="buttons">
+        <button onClick={() => { const o = duplicateOffset(skin, sel); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels); }, sel: simulateNewSel(skin, sel, [o]) }); }}
+          title="Ctrl+D">Duplicate</button>
+      </div>
+      <div className="grid2">
+        <Field label="Columns" type="number" step={1} value={cols} onCommit={v => setCols(intIn(v))} />
+        <Field label="Spacing X" type="number" step={g} value={sx} onCommit={v => setSx(Number(v))} />
+        <Field label="Rows" type="number" step={1} value={rows} onCommit={v => setRows(intIn(v))} />
+        <Field label="Spacing Y" type="number" step={g} value={sy} onCommit={v => setSy(Number(v))} />
+      </div>
+      <label className="field"><span>Number labels</span>
+        <input type="checkbox" checked={numberLabels} onChange={e => setNumberLabels(e.target.checked)} title="Lane 1 -> Lane 2, 3, ..." />
+      </label>
+      {summary.length > 0 && <ul className="summary">{summary.map((s, k) => <li key={k} className={s.startsWith('Published') ? 'warn' : ''}>{s}</li>)}</ul>}
+      <button disabled={!offsets.length} onClick={() => { apply(offsets); setCols(1); setRows(1); }}>
+        {offsets.length ? 'Create ' + (offsets.length + 1) + ' x' : 'Set columns or rows'}
+      </button>
+      <p className="hint">Copies take the next unplaced index of each group, extend unpublished groups, and spin published, full groups off into new ones.</p>
+    </Section>
+  );
+}
+
+/** Indices replicate() will give the new items (it appends widgets, then labels, per copy). */
+function simulateNewSel(skin: Skin, sel: ReturnType<typeof onCanvas>, offs: Offset[]): SelItem[] {
+  const d = structuredClone(skin);
+  return replicate(d, sel, offs);
 }

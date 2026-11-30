@@ -1,6 +1,7 @@
 // Edits that touch more than one part of the skin. All mutate a draft (see store.ts).
 import type { Kind, Skin, Widget, Group, Label } from '../core/types.ts';
-import { KINDS } from '../core/check.ts';
+import { FOOT, KINDS } from '../core/check.ts';
+import { lightSize } from '../core/components.ts';
 import type { ComponentDef } from '../core/components.ts';
 import type { CanvasSel } from './store.ts';
 
@@ -8,6 +9,12 @@ const BASE: Record<string, string> = { param: 'PARAM', input: 'IN', output: 'OUT
 
 export function uniqueId(skin: Skin, base: string): string {
   const used = new Set(Object.values(KINDS).flatMap(k => skin.interface[k].map(g => g.id)));
+  for (let n = 1; ; n++) if (!used.has(base + '_' + n)) return base + '_' + n;
+}
+
+/** Unique within one list, so a param, its CV input and its light spun off together share an id (FX -> FX_1). */
+export function uniqueIn(skin: Skin, t: Kind, base: string): string {
+  const used = new Set(skin.interface[KINDS[t]].map(g => g.id));
   for (let n = 1; ; n++) if (!used.has(base + '_' + n)) return base + '_' + n;
 }
 
@@ -184,4 +191,132 @@ export function markPublished(d: Skin, version: string) {
     params: d.interface.params.length, inputs: d.interface.inputs.length,
     outputs: d.interface.outputs.length, lights: d.interface.lights.length,
   };
+}
+
+// ---- Duplicate / array. The file stores explicit positions (SPEC "Not in version 1"), so copies are plain widgets;
+// what needs care is giving each copy its own interface element.
+
+export interface Offset { dx: number; dy: number }
+
+/**
+ * Hands out interface elements for copies, in this order: the group's first unplaced index; else, if the group is
+ * unpublished, a new index (count + 1); else (published and full) a new group cloned from it, which later copies extend.
+ */
+function allocator(d: Skin) {
+  const redirect = new Map<string, string>();
+  const spunOff: string[] = [];
+  const alloc = (t: Kind, id: string): { id: string; index: number } => {
+    const target = redirect.get(t + ':' + id) ?? id;
+    const list = d.interface[KINDS[t]];
+    const gi = list.findIndex(g => g.id === target);
+    if (gi < 0) return { id: target, index: 0 }; // dangling reference: copy it as is, the validator reports it
+    const g = list[gi], count = g.count ?? 1;
+    const free = placements(d, t, target, count).indexOf(-1);
+    if (free >= 0) return { id: target, index: free };
+    if (gi >= frozenCount(d, t)) { setCount(d, t, gi, count + 1); return { id: target, index: count }; }
+    const ng: Group = structuredClone(g);
+    ng.id = uniqueIn(d, t, g.id);
+    delete ng.count;
+    if (ng.names) { ng.name = ng.names[0]; delete ng.names; }
+    list.push(ng);
+    redirect.set(t + ':' + id, ng.id);
+    spunOff.push(KINDS[t] + '.' + g.id + ' -> ' + ng.id);
+    return { id: ng.id, index: 0 };
+  };
+  return { alloc, spunOff };
+}
+
+const bumpNumber = (text: string, by: number) => text.replace(/(\d+)(?!.*\d)/, n => String(Number(n) + by));
+
+/**
+ * Copies the selection once per offset. Labels tied to a copied widget (label.for) are copied and retargeted.
+ * Returns the new items, in creation order.
+ */
+export function replicate(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabels = false): CanvasSel[] {
+  const { alloc } = allocator(d);
+  return replicateWith(d, sel, offsets, numberLabels, alloc);
+}
+
+function replicateWith(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabels: boolean,
+  alloc: (t: Kind, id: string) => { id: string; index: number }): CanvasSel[] {
+  // Allocate in (group, index) order so copies keep the originals' relative order within each group.
+  const srcW = sel.filter(s => s.kind === 'widget').map(s => d.widgets[s.i])
+    .sort((a, b) => (a.type + a.id).localeCompare(b.type + b.id) || (a.index ?? 0) - (b.index ?? 0));
+  const keys = new Set(srcW.map(widgetKey));
+  const labels = d.labels ?? [];
+  const selL = new Set(sel.filter(s => s.kind === 'label').map(s => s.i));
+  const srcL = labels.filter((l, i) => selL.has(i) || (labelTarget(l) !== null && keys.has(labelTarget(l)!)));
+  const out: CanvasSel[] = [];
+
+  offsets.forEach(({ dx, dy }, k) => {
+    const map = new Map<string, string>();
+    for (const w of srcW) {
+      const n: Widget = structuredClone(w);
+      n.x = round3(w.x + dx); n.y = round3(w.y + dy);
+      if (w.type === 'display') {
+        n.index = 1 + Math.max(-1, ...d.widgets.filter(o => o.type === 'display' && o.id === w.id).map(o => o.index ?? 0));
+      } else {
+        const a = alloc(w.type, w.id);
+        n.id = a.id;
+        if (a.index) n.index = a.index; else delete n.index;
+        if (w.light) {
+          const la = alloc('light', w.light.id);
+          n.light = { ...w.light, id: la.id, index: la.index };
+          if (la.index === (n.index ?? 0)) delete n.light.index;
+        }
+      }
+      map.set(widgetKey(w), widgetKey(n));
+      d.widgets.push(n);
+      out.push({ kind: 'widget', i: d.widgets.length - 1 });
+    }
+    for (const l of srcL) {
+      const n: Label = structuredClone(l);
+      n.x = round3(l.x + dx); n.y = round3(l.y + dy);
+      const t = labelTarget(l);
+      if (t && map.has(t)) n.for = map.get(t)!;
+      else delete n.for; // its widget wasn't copied: a copy tied to the original would move with it
+      if (numberLabels) n.text = bumpNumber(n.text, k + 1);
+      (d.labels ??= []).push(n);
+      out.push({ kind: 'label', i: d.labels.length - 1 });
+    }
+  });
+  return out;
+}
+
+/** What replicate() would do, for the UI: count changes, new groups, published groups that spin off. */
+export function describeReplicate(skin: Skin, sel: CanvasSel[], offsets: Offset[]): string[] {
+  const d = structuredClone(skin);
+  const { alloc, spunOff } = allocator(d);
+  const made = replicateWith(d, sel, offsets, false, alloc);
+  const lines: string[] = [];
+  const w = made.filter(m => m.kind === 'widget').length, l = made.length - w;
+  lines.push('Adds ' + w + ' widget(s)' + (l ? ' and ' + l + ' label(s)' : '') + '.');
+  for (const k of Object.values(KINDS)) {
+    for (const g of d.interface[k]) {
+      const before = skin.interface[k].find(o => o.id === g.id);
+      if (before && (before.count ?? 1) !== (g.count ?? 1)) lines.push(k + '.' + g.id + ': count ' + (before.count ?? 1) + ' -> ' + (g.count ?? 1));
+    }
+  }
+  for (const s of spunOff) lines.push('Published and full, so copies go to a new group: ' + s);
+  return lines;
+}
+
+/** Bounding box (mm) of canvas items: control footprints, display rects, label anchor points. */
+export function bounds(skin: Skin, sel: CanvasSel[]): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of sel) {
+    if (s.kind === 'label') { const lb = skin.labels![s.i]; x0 = Math.min(x0, lb.x); x1 = Math.max(x1, lb.x); y0 = Math.min(y0, lb.y); y1 = Math.max(y1, lb.y); continue; }
+    const w = skin.widgets[s.i];
+    if (w.type === 'display') { x0 = Math.min(x0, w.x); y0 = Math.min(y0, w.y); x1 = Math.max(x1, w.x + (w.w ?? 0)); y1 = Math.max(y1, w.y + (w.h ?? 0)); continue; }
+    const r = (w.type === 'light' ? lightSize(w.widget, w.size) : FOOT[w.widget] ?? 6) / 2;
+    x0 = Math.min(x0, w.x - r); x1 = Math.max(x1, w.x + r); y0 = Math.min(y0, w.y - r); y1 = Math.max(y1, w.y + r);
+  }
+  return x0 === Infinity ? null : { x0, y0, x1, y1 };
+}
+
+/** Row-major grid offsets, excluding the original at (0, 0). */
+export function gridOffsets(cols: number, rows: number, sx: number, sy: number): Offset[] {
+  const out: Offset[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (r || c) out.push({ dx: round3(c * sx), dy: round3(r * sy) });
+  return out;
 }
