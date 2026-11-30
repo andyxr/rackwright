@@ -10,6 +10,7 @@ import { replicate, type Offset } from './editor/ops.ts';
 import { Problems } from './editor/Problems.tsx';
 import { removeSelected, round3 } from './editor/ops.ts';
 import * as io from './editor/io.ts';
+import { loadFonts, type FontStatus } from './editor/fonts.ts';
 
 const validate = makeValidator(schema);
 
@@ -22,6 +23,24 @@ export function App() {
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState<'components' | 'interface'>('components');
   const [ghosts, setGhosts] = useState<Offset[]>([]);
+  const [pluginRoot, setPluginRoot] = useState<FileSystemDirectoryHandle | null>(null);
+  const [fontStatus, setFontStatus] = useState<Record<string, FontStatus>>({});
+
+  // Theme fonts: paths are relative to the plugin root (SPEC "Conventions").
+  const fontsKey = JSON.stringify(skin?.theme?.fonts ?? {});
+  useEffect(() => {
+    if (!source) return;
+    const fonts = JSON.parse(fontsKey) as Record<string, string>;
+    let live = true;
+    setFontStatus(Object.fromEntries(Object.keys(fonts).map(k => [k, 'loading' as const])));
+    loadFonts(fonts, p => io.pluginFile(source, pluginRoot, p)).then(s => { if (live) setFontStatus(s); });
+    return () => { live = false; };
+  }, [fontsKey, source, pluginRoot]);
+  const pickPluginRoot = () => run('Plugin folder', async () => {
+    const dir = await io.pickPluginRoot();
+    setPluginRoot(dir);
+    setStatus('Plugin folder: ' + dir.name);
+  });
   // Selecting an interface group (from the inspector or a problem) shows the interface tab.
   const groupSelected = sel.some(s => s.kind === 'group');
   useEffect(() => { if (groupSelected) setTab('interface'); }, [groupSelected]);
@@ -159,7 +178,8 @@ export function App() {
             <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} />
             <Problems result={result} skin={skin} dispatch={dispatch} />
           </main>
-          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} />
+          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts}
+            theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }} />
         </>
       ) : <main className="empty">Loading…</main>}
     </div>

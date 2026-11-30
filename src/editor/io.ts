@@ -26,20 +26,46 @@ export async function loadFromFolder(dir: FileSystemDirectoryHandle, name: strin
   return { skin, source: { kind: 'folder', name, dir, file, siblings } as Source };
 }
 
+/** A file under a picked folder, by relative path; undefined if missing or outside it. */
+export async function fileIn(dir: FileSystemDirectoryHandle, rel: string): Promise<File | undefined> {
+  const parts = rel.split(/[\\/]/).filter(p => p && p !== '.');
+  if (!parts.length || parts.includes('..')) return undefined; // can't climb above the picked folder
+  try {
+    let d = dir;
+    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+    return await (await d.getFileHandle(parts[parts.length - 1])).getFile();
+  } catch {
+    return undefined;
+  }
+}
+
 // URL for a file referenced from the skin (artwork, display previews), relative to the skin file.
 export async function assetUrl(source: Source, rel: string): Promise<string | undefined> {
   if (source.kind === 'example') return new URL(rel, location.origin + '/examples/').href;
   if (!source.dir) return undefined;
-  const parts = rel.split(/[\\/]/).filter(p => p && p !== '.');
-  if (parts.includes('..')) return undefined; // can't climb above the opened folder
-  try {
-    let d = source.dir;
-    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
-    const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
-    return URL.createObjectURL(f);
-  } catch {
-    return undefined;
+  const f = await fileIn(source.dir, rel);
+  return f && URL.createObjectURL(f);
+}
+
+export async function pickPluginRoot(): Promise<FileSystemDirectoryHandle> {
+  return window.showDirectoryPicker({ id: 'plugin-root', mode: 'read' });
+}
+
+/**
+ * A file relative to the plugin root (theme fonts). Tries the picked plugin folder, then the skin's own folder (a skin
+ * kept at the plugin root), then the dev server's /plugin/ route (PLUGIN_DIR, see vite.config.ts).
+ */
+export async function pluginFile(source: Source, root: FileSystemDirectoryHandle | null, rel: string): Promise<ArrayBuffer | undefined> {
+  for (const dir of [root, source.dir]) {
+    if (!dir) continue;
+    const f = await fileIn(dir, rel);
+    if (f) return f.arrayBuffer();
   }
+  try {
+    const res = await fetch('/plugin/' + rel.split(/[\\/]/).map(encodeURIComponent).join('/'));
+    if (res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')) return res.arrayBuffer();
+  } catch { /* no dev route */ }
+  return undefined;
 }
 
 export async function save(skin: Skin, source: Source): Promise<Source> {

@@ -7,19 +7,30 @@ import path from 'node:path';
 // Override with RACK_DIR=/path/to/Rack2 (the folder containing res/ComponentLibrary).
 const RACK_DIR = process.env.RACK_DIR ?? 'C:/Program Files/VCV/Rack2Free';
 const LIB = path.resolve(RACK_DIR, 'res/ComponentLibrary');
+// Optional: a plugin repo whose files (theme fonts) the editor may read at /plugin/, e.g. PLUGIN_DIR=../ljomi-systems.
+// In the browser you can instead pick the plugin folder (Theme > Plugin folder).
+const PLUGIN_DIR = process.env.PLUGIN_DIR ? path.resolve(process.env.PLUGIN_DIR) : null;
+
+function serveDir(root: string, ok: (f: string) => boolean, type: (f: string) => string) {
+  return (req: { url?: string }, res: import('node:http').ServerResponse, next: () => void) => {
+    const f = path.resolve(root, '.' + decodeURIComponent((req.url ?? '').split('?')[0]));
+    if (!f.startsWith(root + path.sep) || !ok(f) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return next();
+    res.setHeader('Content-Type', type(f));
+    res.setHeader('Cache-Control', 'max-age=3600');
+    fs.createReadStream(f).pipe(res);
+  };
+}
 
 function rackComponents(): Plugin {
   return {
     name: 'rack-components',
     configureServer(server) {
       if (!fs.existsSync(LIB)) server.config.logger.warn('Rack ComponentLibrary not found at ' + LIB + ': components draw as placeholders. Set RACK_DIR.');
-      server.middlewares.use('/rack', (req, res, next) => {
-        const f = path.resolve(LIB, '.' + decodeURIComponent((req.url ?? '').split('?')[0]));
-        if (!f.startsWith(LIB + path.sep) || !f.endsWith('.svg') || !fs.existsSync(f)) return next();
-        res.setHeader('Content-Type', 'image/svg+xml');
-        res.setHeader('Cache-Control', 'max-age=3600');
-        fs.createReadStream(f).pipe(res);
-      });
+      server.middlewares.use('/rack', serveDir(LIB, f => f.endsWith('.svg'), () => 'image/svg+xml'));
+      if (PLUGIN_DIR) {
+        const fonts = /\.(ttf|otf|woff2?)$/i;
+        server.middlewares.use('/plugin', serveDir(PLUGIN_DIR, f => fonts.test(f), f => 'font/' + path.extname(f).slice(1).toLowerCase()));
+      }
     },
   };
 }

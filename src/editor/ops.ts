@@ -320,3 +320,35 @@ export function gridOffsets(cols: number, rows: number, sx: number, sy: number):
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (r || c) out.push({ dx: round3(c * sx), dy: round3(r * sy) });
   return out;
 }
+
+// ---- Theme. Colours are referenced as "@name" from labels, lights and lit buttons; fonts by key from labels.
+
+export function colorUses(skin: Skin, name: string): number {
+  const ref = '@' + name;
+  return (skin.labels ?? []).filter(l => l.color === ref).length
+    + skin.widgets.filter(w => w.color === ref).length
+    + skin.widgets.filter(w => w.light?.color === ref).length;
+}
+
+export function renameColor(d: Skin, from: string, to: string) {
+  const colors = d.theme!.colors!;
+  // rebuild to keep the key's position
+  d.theme!.colors = Object.fromEntries(Object.entries(colors).map(([k, v]) => [k === from ? to : k, v]));
+  const a = '@' + from, b = '@' + to;
+  for (const l of d.labels ?? []) if (l.color === a) l.color = b;
+  for (const w of d.widgets) {
+    if (w.color === a) w.color = b;
+    if (w.light?.color === a) w.light.color = b;
+  }
+}
+
+export const fontUses = (skin: Skin, key: string) => (skin.labels ?? []).filter(l => l.font === key).length;
+
+export function renameFont(d: Skin, from: string, to: string) {
+  d.theme!.fonts = Object.fromEntries(Object.entries(d.theme!.fonts!).map(([k, v]) => [k === from ? to : k, v]));
+  for (const l of d.labels ?? []) if (l.font === from) l.font = to;
+}
+
+export function uniqueKey(obj: Record<string, unknown> | undefined, base: string): string {
+  for (let n = 1; ; n++) if (!obj || !((base + n) in obj)) return base + n;
+}

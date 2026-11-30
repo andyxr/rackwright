@@ -6,7 +6,10 @@ import { COMPONENTS } from '../core/components.ts';
 import { onCanvas, type Action, type SelItem } from './store.ts';
 import { ENTRY_DND } from './Canvas.tsx';
 import { HP_MM, PANEL_H } from '../core/check.ts';
+import { RACK_COLORS, resolveColor } from './colors.ts';
+import type { FontStatus } from './fonts.ts';
 import {
+  colorUses, fontUses, renameColor, renameFont, uniqueKey,
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
   centre, deleteGroup, entryName, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
   renameGroup, setCount, setNaming,
@@ -64,13 +67,18 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section><h3>{title}</h3>{children}</section>;
 
-export function Inspector({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void }) {
+export interface ThemeEnv { fontStatus: Record<string, FontStatus>; pluginRoot: string | null; pickPluginRoot: (() => void) | null }
+
+export function Inspector({ skin, sel, dispatch, onPreview, theme }: {
+  skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv;
+}) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
   const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
   const canvas = onCanvas(sel);
   return (
     <aside className="inspector">
       {sel.length === 0 && <ModulePanel skin={skin} edit={edit} />}
+      {sel.length === 0 && <ThemeSection skin={skin} edit={edit} env={theme} />}
       {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
       {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
@@ -134,8 +142,8 @@ function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; e
           <Field label="Preview" value={w.preview} onCommit={v => set(w => { if (v) w.preview = v; else delete w.preview; })} />
         </>}
         {!isDisplay && <Field label="Rotation" type="number" value={w.rotation} onCommit={v => set(w => { const r = num(v); if (r) w.rotation = r; else delete w.rotation; })} />}
-        {w.light && <Field label="Light colour" value={w.light.color} onCommit={v => set(w => { if (v) w.light!.color = v; else delete w.light!.color; })} />}
-        {w.type === 'light' && <Field label="Colour" value={w.color} onCommit={v => set(w => { if (v) w.color = v; else delete w.color; })} />}
+        {w.light && <ColorField label="Light colour" skin={skin} value={w.light.color} onCommit={v => set(w => { if (v) w.light!.color = v; else delete w.light!.color; })} />}
+        {w.type === 'light' && <ColorField label="Colour" skin={skin} value={w.color} onCommit={v => set(w => { if (v) w.color = v; else delete w.color; })} />}
         <Field label="Note" value={w.note} onCommit={v => set(w => { if (v) w.note = v; else delete w.note; })} />
       </Section>
       {g && <GroupEditor skin={skin} t={kind} i={groups.indexOf(g)} dispatch={d => editDispatch(d)} compact current={w.index ?? 0} />}
@@ -153,7 +161,7 @@ function LabelPanel({ skin, i, l, edit }: { skin: Skin; i: number; l: Label; edi
       <Field label="Y" type="number" step={skin.editor?.grid ?? 0.5} value={l.y} onCommit={v => set(l => { l.y = Number(v); })} />
       <Field label="Size (mm)" type="number" step={0.1} value={l.size} onCommit={v => set(l => { const n = num(v); if (n) l.size = n; else delete l.size; })} />
       <Select label="Font" value={l.font ?? ''} options={['', ...fonts]} onChange={v => set(l => { if (v) l.font = v; else delete l.font; })} />
-      <Field label="Colour" value={l.color} onCommit={v => set(l => { if (v) l.color = v; else delete l.color; })} />
+      <ColorField label="Colour" skin={skin} value={l.color} onCommit={v => set(l => { if (v) l.color = v; else delete l.color; })} />
       <Select label="Align" value={l.align ?? 'center'} options={['left', 'center', 'right']} onChange={v => set(l => { l.align = v as Label['align']; })} />
       <Field label="Spacing" type="number" step={0.05} value={l.letterSpacing} onCommit={v => set(l => { const n = num(v); if (n) l.letterSpacing = n; else delete l.letterSpacing; })} />
       <Field label="For" value={l.for} onCommit={v => set(l => { if (v) l.for = v; else delete l.for; })} />
@@ -390,4 +398,98 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
 function simulateNewSel(skin: Skin, sel: ReturnType<typeof onCanvas>, offs: Offset[]): SelItem[] {
   const d = structuredClone(skin);
   return replicate(d, sel, offs);
+}
+
+const COLOR_REF = /^(@[A-Za-z_][A-Za-z0-9_]*|#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})|red|green|yellow|blue|white)$/;
+
+/** A colour reference: theme "@name", hex, or a stock Rack light colour. Suggests the theme's colours. */
+function ColorField({ label, skin, value, onCommit }: { label: string; skin: Skin; value?: string; onCommit: (v: string) => void }) {
+  const names = Object.keys(skin.theme?.colors ?? {});
+  const id = 'colors-' + label.replace(/\W/g, '');
+  return (
+    <div className="colorfield">
+      <Field label={label} value={value} list={id} onCommit={onCommit} />
+      <datalist id={id}>
+        {names.map(n => <option key={n} value={'@' + n}>{skin.theme!.colors![n]}</option>)}
+        {Object.keys(RACK_COLORS).map(n => <option key={n} value={n}>Rack stock</option>)}
+      </datalist>
+      <span className={'swatch' + (value && !COLOR_REF.test(value) ? ' bad' : '')} style={{ background: value ? resolveColor(value, skin, 'transparent') : 'transparent' }}
+        title={value && !COLOR_REF.test(value) ? 'Not a colour: use @name, #rrggbb or a stock colour' : value ? resolveColor(value, skin, '') : 'default'} />
+    </div>
+  );
+}
+
+const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function ThemeSection({ skin, edit, env }: { skin: Skin; edit: (fn: (d: Skin) => void) => void; env: ThemeEnv }) {
+  const colors = skin.theme?.colors ?? {};
+  const fonts = skin.theme?.fonts ?? {};
+  const [err, setErr] = useState('');
+  const theme = (d: Skin) => (d.theme ??= {});
+  const rename = (kind: 'colour' | 'font', from: string, raw: string) => {
+    const to = raw.trim();
+    if (to === from) return;
+    const taken = kind === 'colour' ? to in colors : to in fonts;
+    if (!KEY_RE.test(to)) return setErr(kind + ' names are letters, digits and _, not starting with a digit.');
+    if (taken) return setErr(to + ' already exists.');
+    setErr('');
+    edit(d => (kind === 'colour' ? renameColor(d, from, to) : renameFont(d, from, to)));
+  };
+  return (
+    <>
+      <Section title="Theme colours">
+        <div className="theme-rows">
+          {Object.entries(colors).map(([name, hex]) => {
+            const uses = colorUses(skin, name);
+            const rgb = /^#[0-9a-fA-F]{6}/.exec(hex)?.[0] ?? '#000000';
+            return (
+              <div key={name} className="theme-row">
+                <input type="color" value={rgb.toLowerCase()} title="Pick (keeps any alpha)"
+                  onChange={e => { const v = e.target.value + hex.slice(7); edit(d => { theme(d).colors![name] = v; }); }} />
+                <KeyInput value={name} onCommit={v => rename('colour', name, v)} />
+                <KeyInput value={hex} mono onCommit={v => { if (/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v.trim())) { setErr(''); edit(d => { theme(d).colors![name] = v.trim(); }); } else setErr(v + ' is not #rrggbb or #rrggbbaa.'); }} />
+                <span className="uses" title="References from labels and lights">{uses}</span>
+                <button className="mini" disabled={uses > 0} title={uses ? 'In use: change those references first' : 'Delete'}
+                  onClick={() => edit(d => { delete theme(d).colors![name]; })}>x</button>
+              </div>
+            );
+          })}
+        </div>
+        <button className="mini" onClick={() => edit(d => { const t = theme(d); t.colors = { ...t.colors, [uniqueKey(t.colors, 'color')]: '#ffffff' }; })}>+ colour</button>
+        <p className="hint">Use them as @name for label and light colours. Renaming updates every reference.</p>
+      </Section>
+      <Section title="Theme fonts">
+        <div className="theme-rows">
+          {Object.entries(fonts).map(([key, path]) => {
+            const uses = fontUses(skin, key);
+            const st = env.fontStatus[key];
+            return (
+              <div key={key} className="theme-row font">
+                <span className={'fstatus ' + (st ?? '')} title={st === 'missing' ? 'Not found: pick the plugin folder' : st} />
+                <KeyInput value={key} onCommit={v => rename('font', key, v)} />
+                <KeyInput value={path} mono onCommit={v => edit(d => { theme(d).fonts![key] = v.trim(); })} />
+                <span className="uses" title="Labels using it">{uses}</span>
+                <button className="mini" disabled={uses > 0} title={uses ? 'Labels use it' : 'Delete'}
+                  onClick={() => edit(d => { delete theme(d).fonts![key]; })}>x</button>
+              </div>
+            );
+          })}
+        </div>
+        <button className="mini" onClick={() => edit(d => { const t = theme(d); t.fonts = { ...t.fonts, [uniqueKey(t.fonts, 'font')]: 'res/fonts/' }; })}>+ font</button>
+        <div className="kv"><span>Plugin folder</span><span>{env.pluginRoot ?? '(not set)'} {env.pickPluginRoot && <button className="mini" onClick={env.pickPluginRoot}>Pick...</button>}</span></div>
+        <p className="hint">Font paths are relative to the plugin root (it ships them). Pick the plugin's folder to preview labels in them.</p>
+      </Section>
+      {err && <p className="hint error">{err}</p>}
+    </>
+  );
+}
+
+function KeyInput({ value, onCommit, mono }: { value: string; onCommit: (v: string) => void; mono?: boolean }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <input className={mono ? 'mono' : ''} value={v} onChange={e => setV(e.target.value)}
+      onBlur={() => { if (v !== value) onCommit(v); }}
+      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(value); }} />
+  );
 }
