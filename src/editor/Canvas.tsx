@@ -3,15 +3,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type Point
 import type { Skin, Widget, Kind } from '../core/types.ts';
 import { FOOT, HP_MM, PANEL_H } from '../core/check.ts';
 import { BY_CLASS, LIGHT_MM, lightSize } from '../core/components.ts';
-import type { Action, SelItem } from './store.ts';
+import { onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
 import { Glyph } from './Glyph.tsx';
 import { resolveColor } from './colors.ts';
-import { addWidget, labelTarget, round3, widgetKey } from './ops.ts';
+import { addWidget, labelTarget, placeEntry, round3, widgetKey } from './ops.ts';
 
 export interface Show { grid: boolean; labels: boolean; artwork: boolean }
 interface View { tx: number; ty: number; s: number }
 type Drag =
-  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: SelItem['kind']; i: number; x: number; y: number }[]; moved: boolean }
+  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean }
   | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean };
 
 interface Props {
@@ -24,6 +24,8 @@ interface Props {
 }
 
 export const DND_TYPE = 'application/x-rack-component';
+/** An interface element dragged from the inspector: { t, id, index }. */
+export const ENTRY_DND = 'application/x-skin-entry';
 
 export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -61,18 +63,20 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
     return { x: (e.clientX - r.left - view.tx) / view.s, y: (e.clientY - r.top - view.ty) / view.s };
   };
   const snapV = (v: number) => (snap ? Math.round(v / grid) * grid : v);
-  const isSel = (kind: SelItem['kind'], i: number) => sel.some(s => s.kind === kind && s.i === i);
+  const isSel = (kind: CanvasSel['kind'], i: number) => sel.some(s => s.kind === kind && s.i === i);
 
-  const startItem = (kind: SelItem['kind'], i: number) => (e: RPE) => {
+  const startItem = (kind: CanvasSel['kind'], i: number) => (e: RPE) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    let next = sel;
+    const cur = onCanvas(sel);
+    let next: CanvasSel[] = cur;
     if (e.shiftKey || e.ctrlKey) {
-      next = isSel(kind, i) ? sel.filter(s => !(s.kind === kind && s.i === i)) : [...sel, { kind, i }];
+      next = isSel(kind, i) ? cur.filter(s => !(s.kind === kind && s.i === i)) : [...cur, { kind, i }];
       dispatch({ type: 'select', sel: next });
       return;
     }
-    if (!isSel(kind, i)) { next = [{ kind, i }]; dispatch({ type: 'select', sel: next }); }
+    if (!isSel(kind, i)) next = [{ kind, i }];
+    if (next.length !== sel.length || !isSel(kind, i)) dispatch({ type: 'select', sel: next });
     // Labels tied to a moving widget (label.for) move with it.
     const keys = new Set(next.filter(s => s.kind === 'widget').map(s => widgetKey(skin.widgets[s.i])));
     const items = next.map(s => ({ ...s, ...(s.kind === 'widget' ? skin.widgets[s.i] : skin.labels![s.i]) }))
@@ -126,6 +130,14 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
   };
 
   const onDrop = (e: React.DragEvent) => {
+    const entry = e.dataTransfer.getData(ENTRY_DND);
+    if (entry) {
+      e.preventDefault();
+      const { t, id, index } = JSON.parse(entry) as { t: Kind; id: string; index: number };
+      const p = toMm(e);
+      dispatch({ type: 'edit', fn: d => { placeEntry(d, t, id, index, snapV(p.x), snapV(p.y)); }, sel: [{ kind: 'widget', i: skin.widgets.length }] });
+      return;
+    }
     const raw = e.dataTransfer.getData(DND_TYPE);
     if (!raw) return;
     e.preventDefault();
@@ -150,7 +162,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
-      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE)) e.preventDefault(); }}
+      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE) || e.dataTransfer.types.includes(ENTRY_DND)) e.preventDefault(); }}
       onDrop={onDrop}
     >
       <svg width="100%" height="100%">

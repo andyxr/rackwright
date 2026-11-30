@@ -24,7 +24,7 @@ export function Palette({ skin, dispatch }: { skin: Skin; dispatch: Dispatch<Act
     sel: [{ kind: 'widget', i: skin.widgets.length }],
   });
   return (
-    <aside className="palette">
+    <div className="palette">
       {SECTIONS.map(s => (
         <section key={s.title}>
           <h3>{s.title}</h3>
@@ -45,6 +45,6 @@ export function Palette({ skin, dispatch }: { skin: Skin; dispatch: Dispatch<Act
           </div>
         </section>
       ))}
-    </aside>
+    </div>
   );
 }

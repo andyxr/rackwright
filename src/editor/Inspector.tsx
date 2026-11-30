@@ -1,10 +1,15 @@
 // Properties of the selection; module settings when nothing is selected.
 import { useState, useEffect, type Dispatch, type ReactNode } from 'react';
-import type { Skin, Widget, Label, Kind } from '../core/types.ts';
+import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
 import { KINDS } from '../core/check.ts';
 import { COMPONENTS } from '../core/components.ts';
-import type { Action, SelItem } from './store.ts';
-import { centre, isFrozen, moveTo, renameGroup } from './ops.ts';
+import { onCanvas, type Action, type SelItem } from './store.ts';
+import { ENTRY_DND } from './Canvas.tsx';
+import { HP_MM, PANEL_H } from '../core/check.ts';
+import {
+  centre, deleteGroup, entryName, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
+  renameGroup, setCount, setNaming,
+} from './ops.ts';
 
 type D = Dispatch<Action>;
 
@@ -29,6 +34,21 @@ function Field({ label, value, onCommit, type = 'text', step, disabled, list }: 
   );
 }
 
+// Multi-line text, one item per line; commits on blur.
+function Lines({ label, value, onCommit, disabled }: { label: string; value: string[]; onCommit: (v: string[]) => void; disabled?: boolean }) {
+  const text = value.join('\n');
+  const [v, setV] = useState(text);
+  useEffect(() => setV(text), [text]);
+  return (
+    <label className="field lines">
+      <span>{label}</span>
+      <textarea rows={Math.min(Math.max(value.length, 2), 10)} value={v} disabled={disabled}
+        onChange={e => setV(e.target.value)}
+        onBlur={() => { if (v !== text) onCommit(v.split('\n').map(s => s.trim()).filter((s, k, a) => s || k < a.length - 1)); }} />
+    </label>
+  );
+}
+
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
   return (
     <label className="field">
@@ -45,12 +65,15 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 
 export function Inspector({ skin, sel, dispatch }: { skin: Skin; sel: SelItem[]; dispatch: D }) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
+  const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
+  const canvas = onCanvas(sel);
   return (
     <aside className="inspector">
       {sel.length === 0 && <ModulePanel skin={skin} edit={edit} />}
+      {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
       {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
-      {sel.length > 1 && <MultiPanel skin={skin} sel={sel} edit={edit} />}
+      {canvas.length > 1 && <MultiPanel skin={skin} sel={canvas} edit={edit} />}
     </aside>
   );
 }
@@ -76,19 +99,21 @@ function ModulePanel({ skin, edit }: { skin: Skin; edit: (fn: (d: Skin) => void)
         {(Object.values(KINDS)).map(k => (
           <div key={k} className="kv"><span>{k}</span><span>{skin.interface[k].length} groups, {skin.interface[k].reduce((n, g) => n + (g.count ?? 1), 0)} entries{pub?.[k] ? `, ${pub[k]} frozen` : ''}</span></div>
         ))}
-        {pub && <p className="hint">Published in {pub.version ?? 'a release'}: the frozen entries can't be renamed or resized.</p>}
+        {pub && <p className="hint">Published in {pub.version ?? 'a release'}: the frozen entries can't be renamed, resized, removed or reordered.</p>}
       </Section>
+      <PublishSection skin={skin} edit={edit} />
     </>
   );
 }
 
 function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; edit: (fn: (d: Skin) => void) => void }) {
+  // The group editor speaks Actions; inside the widget panel only its edits matter (selection stays on the widget).
+  const editDispatch = (a: Action) => { if (a.type === 'edit') edit(a.fn); };
   const set = (fn: (w: Widget) => void) => edit(d => fn(d.widgets[i]));
   const isDisplay = w.type === 'display';
   const kind = w.type as Kind;
   const groups = isDisplay ? [] : skin.interface[KINDS[kind]];
   const g = groups.find(g => g.id === w.id);
-  const frozen = !isDisplay && isFrozen(skin, kind, w.id);
   const classes = COMPONENTS.filter(c => isDisplay || c.kinds.includes(kind)).map(c => c.cls);
   return (
     <>
@@ -111,18 +136,7 @@ function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; e
         {w.type === 'light' && <Field label="Colour" value={w.color} onCommit={v => set(w => { if (v) w.color = v; else delete w.color; })} />}
         <Field label="Note" value={w.note} onCommit={v => set(w => { if (v) w.note = v; else delete w.note; })} />
       </Section>
-      {g && (
-        <Section title={`${KINDS[kind]}.${g.id}${frozen ? ' (frozen)' : ''}`}>
-          <Field label="Enum id" value={g.id} disabled={frozen}
-            onCommit={v => { const to = v.trim().toUpperCase(); if (/^[A-Z][A-Z0-9_]*$/.test(to) && !groups.some(o => o.id === to)) edit(d => renameGroup(d, kind, g.id, to)); }} />
-          <Field label="Count" type="number" step={1} value={g.count ?? 1} disabled={frozen}
-            onCommit={v => edit(d => { const gg = d.interface[KINDS[kind]].find(x => x.id === g.id)!; const n = Math.max(1, Math.round(Number(v))); if (n > 1) gg.count = n; else delete gg.count; })} />
-          {!g.names && <Field label="Name" value={g.name} onCommit={v => edit(d => { d.interface[KINDS[kind]].find(x => x.id === g.id)!.name = v; })} />}
-          {g.names && <div className="kv"><span>Name</span><span>{g.names[w.index ?? 0]}</span></div>}
-          {g.config && <div className="kv"><span>Config</span><code>{JSON.stringify(g.config)}</code></div>}
-          {frozen && <p className="hint">Shipped in {skin.interface.published?.version ?? 'a release'}; renaming or resizing it would break saved patches.</p>}
-        </Section>
-      )}
+      {g && <GroupEditor skin={skin} t={kind} i={groups.indexOf(g)} dispatch={d => editDispatch(d)} compact current={w.index ?? 0} />}
     </>
   );
 }
@@ -145,7 +159,7 @@ function LabelPanel({ skin, i, l, edit }: { skin: Skin; i: number; l: Label; edi
   );
 }
 
-function MultiPanel({ skin, sel, edit }: { skin: Skin; sel: SelItem[]; edit: (fn: (d: Skin) => void) => void }) {
+function MultiPanel({ skin, sel, edit }: { skin: Skin; sel: ReturnType<typeof onCanvas>; edit: (fn: (d: Skin) => void) => void }) {
   const pts = sel.map(s => ({ s, ...centre(skin, s) }));
   const align = (axis: 'x' | 'y') => edit(d => {
     const v = pts[0][axis];
@@ -169,5 +183,150 @@ function MultiPanel({ skin, sel, edit }: { skin: Skin; sel: SelItem[]; edit: (fn
       </div>
       <p className="hint">Aligns centres. Shift-click to add or remove items.</p>
     </Section>
+  );
+}
+
+function PublishSection({ skin, edit }: { skin: Skin; edit: (fn: (d: Skin) => void) => void }) {
+  const [version, setVersion] = useState('');
+  const counts = Object.values(KINDS).map(k => skin.interface[k].length + ' ' + k).join(', ');
+  return (
+    <Section title="Publish">
+      <p className="hint">Freeze the interface as shipped in a release. Frozen entries keep their enum ids and counts so saved
+        patches keep loading; new entries can still be appended.</p>
+      <label className="field"><span>Version</span><input value={version} placeholder="e.g. 2.2.0" onChange={e => setVersion(e.target.value)} /></label>
+      <button disabled={!version.trim()} onClick={() => {
+        if (confirm('Freeze ' + counts + ' as published in ' + version.trim() + '?')) edit(d => markPublished(d, version.trim()));
+      }}>Mark interface as published</button>
+    </Section>
+  );
+}
+
+const CONFIG_NUMS = ['min', 'max', 'default', 'displayBase', 'displayMultiplier', 'displayOffset'] as const;
+
+function ConfigEditor({ c, set }: { c: ParamConfig; set: (fn: (c: ParamConfig) => void) => void }) {
+  const nums = c.type === 'button' ? [] : c.type === 'switch' ? CONFIG_NUMS.slice(0, 3) : CONFIG_NUMS;
+  return (
+    <>
+      <Select label="Type" value={c.type} options={['param', 'switch', 'button']} onChange={v => set(c => {
+        const t = v as ParamConfig['type'];
+        for (const k of Object.keys(c)) delete (c as unknown as Record<string, unknown>)[k];
+        c.type = t;
+        if (t === 'param') Object.assign(c, { min: 0, max: 1, default: 0.5 });
+        if (t === 'switch') Object.assign(c, { min: 0, max: 1, default: 0 });
+      })} />
+      {nums.map(k => (
+        <Field key={k} label={k} type="number" value={c[k]} onCommit={v => set(c => { const n = num(v); if (n === undefined) delete c[k]; else c[k] = n; })} />
+      ))}
+      {c.type === 'param' && <>
+        <Field label="unit" value={c.unit} onCommit={v => set(c => { if (v) c.unit = v; else delete c.unit; })} />
+        <label className="field"><span>snap</span>
+          <input type="checkbox" checked={!!c.snap} onChange={e => set(c => { if (e.target.checked) c.snap = true; else delete c.snap; })} />
+        </label>
+      </>}
+      {c.type === 'switch' && (
+        <Lines label="labels" value={c.labels ?? []} onCommit={v => set(c => { if (v.length) c.labels = v; else delete c.labels; })} />
+      )}
+    </>
+  );
+}
+
+/** Edits one interface group. compact: inside the widget inspector (no placement list or reordering). */
+export function GroupEditor({ skin, t, i, dispatch, compact, current }: {
+  skin: Skin; t: Kind; i: number; dispatch: D; compact?: boolean; current?: number;
+}) {
+  const [idErr, setIdErr] = useState('');
+  const list = skin.interface[KINDS[t]];
+  const g: Group | undefined = list[i];
+  if (!g) return null;
+  const frozen = i < frozenCount(skin, t);
+  const count = g.count ?? 1;
+  const offset = enumOffsets(list)[i];
+  const setG = (fn: (g: Group) => void) => dispatch({ type: 'edit', fn: d => fn(d.interface[KINDS[t]][i]) });
+  const at = placements(skin, t, g.id, count);
+  const W = skin.module.hp * HP_MM;
+
+  return (
+    <>
+      <Section title={KINDS[t] + '[' + i + '] ' + g.id + (frozen ? ' (frozen)' : '')}>
+        <Field label="Enum id" value={g.id} disabled={frozen} onCommit={v => {
+          const to = v.trim().toUpperCase();
+          if (!/^[A-Z][A-Z0-9_]*$/.test(to)) return setIdErr('Upper case letters, digits and _; starts with a letter.');
+          if (list.some(o => o !== g && o.id === to)) return setIdErr(to + ' is already a ' + t + '.');
+          setIdErr('');
+          dispatch({ type: 'edit', fn: d => renameGroup(d, t, g.id, to) });
+        }} />
+        {idErr && <p className="hint error">{idErr}</p>}
+        <Field label="Count" type="number" step={1} value={count} disabled={frozen} onCommit={v => {
+          const n = Math.max(1, Math.round(Number(v)));
+          const lost = at.slice(n).filter(w => w >= 0).length;
+          if (lost && !confirm('Reducing the count removes ' + lost + ' placed widget(s). Continue?')) return;
+          dispatch({ type: 'edit', fn: d => setCount(d, t, i, n) });
+        }} />
+        <div className="kv"><span>Enum</span><code>{g.id}_{t.toUpperCase()}{count > 1 ? ' = ' + offset + '..' + (offset + count - 1) : ' = ' + offset}</code></div>
+        {count > 1 && (
+          <Select label="Naming" value={g.names ? 'per index' : 'pattern'} options={['pattern', 'per index']}
+            onChange={v => dispatch({ type: 'edit', fn: d => setNaming(d, t, i, v === 'per index') })} />
+        )}
+        {g.names
+          ? <Lines label="Names" value={g.names} onCommit={v => setG(g => {
+              const n = g.count ?? 1;
+              const names = v.slice(0, n);
+              while (names.length < n) names.push(g.names![names.length] ?? '');
+              g.names = names;
+            })} />
+          : <Field label="Name" value={g.name} onCommit={v => setG(g => { if (v) g.name = v; else delete g.name; })} />}
+        {!g.names && count > 1 && <p className="hint">{'{n}'} = index + 1, {'{i}'} = index. e.g. "{entryName(g, 0)}"</p>}
+        {compact && current !== undefined && <div className="kv"><span>This one</span><span>{entryName(g, current)}</span></div>}
+        <Field label="Description" value={g.description} onCommit={v => setG(g => { if (v) g.description = v; else delete g.description; })} />
+        {frozen && <p className="hint">Shipped in {skin.interface.published?.version ?? 'a release'}: the id and count are locked so saved patches keep loading. Names and config can still change.</p>}
+      </Section>
+      {t === 'param' && (
+        <Section title="Config">
+          {g.config
+            ? <ConfigEditor c={g.config} set={fn => setG(g => fn(g.config!))} />
+            : <button onClick={() => setG(g => { g.config = { type: 'param', min: 0, max: 1, default: 0.5 }; })}>Add config</button>}
+        </Section>
+      )}
+      {!compact && (
+        <>
+          <Section title={'Placement (' + at.filter(w => w >= 0).length + '/' + count + ')'}>
+            <ul className="places">
+              {at.map((wi, k) => {
+                const w = wi >= 0 ? skin.widgets[wi] : null;
+                return (
+                  <li key={k}
+                    className={w ? 'placed' : 'unplaced'}
+                    draggable={!w}
+                    onDragStart={e => e.dataTransfer.setData(ENTRY_DND, JSON.stringify({ t, id: g.id, index: k }))}
+                    onClick={() => w && dispatch({ type: 'select', sel: [{ kind: 'widget', i: wi }] })}
+                    title={w ? 'Select it on the panel' : 'Drag onto the panel, or click Place'}>
+                    <span className="k">{k}</span>
+                    <span className="nm">{entryName(g, k)}</span>
+                    {w
+                      ? <span className="at">{w.widget}{w.type !== t ? ' light' : ''} @ {w.x},{w.y}</span>
+                      : <button className="mini" onClick={e => {
+                          e.stopPropagation();
+                          dispatch({ type: 'edit', fn: d => { placeEntry(d, t, g.id, k, Math.round(W / 2), Math.round(PANEL_H / 2)); }, sel: [{ kind: 'widget', i: skin.widgets.length }] });
+                        }}>Place</button>}
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+          <Section title="Order">
+            <div className="buttons">
+              <button disabled={frozen || i - 1 < frozenCount(skin, t)} onClick={() => dispatch({ type: 'edit', fn: d => { moveGroup(d, t, i, -1); }, sel: [{ kind: 'group', t, i: i - 1 }] })}>Move up</button>
+              <button disabled={frozen || i + 1 >= list.length} onClick={() => dispatch({ type: 'edit', fn: d => { moveGroup(d, t, i, 1); }, sel: [{ kind: 'group', t, i: i + 1 }] })}>Move down</button>
+              <button className="danger" disabled={frozen} onClick={() => {
+                const placed = at.filter(w => w >= 0).length;
+                if (!confirm('Delete ' + KINDS[t] + '.' + g.id + (placed ? ' and its ' + placed + ' widget(s)' : '') + '?')) return;
+                dispatch({ type: 'edit', fn: d => deleteGroup(d, t, i), sel: [] });
+              }}>Delete</button>
+            </div>
+            <p className="hint">{frozen ? 'Published entries keep their place in the enum.' : 'Order is enum order. Unpublished entries can move, but never above published ones.'}</p>
+          </Section>
+        </>
+      )}
+    </>
   );
 }

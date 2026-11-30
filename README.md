@@ -26,8 +26,14 @@ updates the references too), and greys out frozen published entries. With severa
 and distribute them. Validation runs live, and you can click a problem to select the widget it's about. Open a
 folder of `*.skin.json` and save back to it, or save the example somewhere else.
 
-Not yet: theme fonts (labels use system fonts), a theme/colour editor, full interface editing (config, names
-per index, reordering new entries), duplicate/array tools, marquee selection.
+The **Interface** tab lists params, inputs, outputs and lights in enum order. It shows each group's enum
+offset and how many of its elements are placed, and locks the published entries. Selecting a group lets you
+edit its id, count, names (one pattern with `{n}`, or one name per index), description and `config`, reorder
+it among the unpublished entries, or delete it. You can also place its elements: drag an unplaced element
+onto the panel, or click Place. In the inspector with nothing selected, "Mark interface as published" freezes
+the current interface for a release.
+
+Not yet: theme fonts (labels use system fonts), a theme/colour editor, duplicate/array tools, marquee selection.
 
 ## Layout
 
