@@ -24,6 +24,17 @@ async function findSkins(dir: FileSystemDirectoryHandle, prefix = '', depth = 0,
   return out;
 }
 
+/** *.svg files under a folder (for custom component layer suggestions), '/'-separated, at most 500. */
+export async function findSvgs(dir: FileSystemDirectoryHandle, prefix = '', depth = 0, out: string[] = []): Promise<string[]> {
+  for await (const h of dir.values()) {
+    if (out.length >= 500) break;
+    if (h.kind === 'file' && h.name.toLowerCase().endsWith('.svg')) out.push(prefix + h.name);
+    else if (h.kind === 'directory' && depth < 4 && !SKIP.has(h.name) && !h.name.startsWith('.'))
+      await findSvgs(h as FileSystemDirectoryHandle, prefix + h.name + '/', depth + 1, out);
+  }
+  return out;
+}
+
 /** Opens a folder: the plugin root (recommended: fonts and ../ artwork paths resolve inside it) or any folder of skins. */
 export async function pickFolder(): Promise<{ dir: FileSystemDirectoryHandle; names: string[] }> {
   const dir = await window.showDirectoryPicker({ id: 'skins', mode: 'readwrite' });
@@ -81,7 +92,7 @@ export async function pickPluginRoot(): Promise<FileSystemDirectoryHandle> {
 }
 
 /**
- * A file relative to the plugin root (theme fonts). Tries the picked plugin folder, then the skin's own folder (a skin
+ * A file relative to the plugin root (theme fonts, custom component SVGs). Tries the picked plugin folder, then the skin's own folder (a skin
  * kept at the plugin root), then the dev server's /plugin/ route (PLUGIN_DIR, see vite.config.ts).
  */
 export async function pluginFile(source: Source, root: FileSystemDirectoryHandle | null, rel: string): Promise<ArrayBuffer | undefined> {

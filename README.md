@@ -1,8 +1,9 @@
 # rack-skin-editor
 
 A drag-and-drop editor for designing VCV Rack module panels **before** the module is built: start from your
-artwork, drop real Rack components onto it, name them, set the theme, and save a skin file. A plugin's own
-generator turns that file into the module's C++ scaffolding, so the panel you designed is the module you build.
+artwork, drop real Rack components (or your plugin's own) onto it, name them, set the theme, and save a skin
+file. A plugin's own generator turns that file into the module's C++ scaffolding, so the panel you designed is
+the module you build.
 
 Status: the file format is drafted ([SPEC.md](SPEC.md)); the editor is scaffolded (see below).
 
@@ -14,14 +15,14 @@ npm run dev        # http://localhost:5173, opens on the Tracker example
 ```
 
 Open your **plugin's root folder**. The editor finds every `*.skin.json` under it (e.g. `design/tracker/`), and
-the artwork (`../../res/Tracker.svg`) and theme fonts resolve inside it.
+the artwork (`../../res/Tracker.svg`), theme fonts and custom component SVGs resolve inside it.
 
 Rack's component SVGs are served from your Rack install (default `C:/Program Files/VCV/Rack2Free`; set
 `RACK_DIR` to override), not copied into this repo. Opening and saving folders uses the File System Access
 API, so use Chrome or Edge.
 
-What works: the panel artwork, with widgets drawn from Rack's own SVGs and the labels drawn on top. You can pan
-(space+drag or middle-drag) and zoom (wheel). Click, shift-click or drag a rectangle on the background to
+What works: the panel artwork, with widgets drawn from Rack's own SVGs (or your plugin's, for custom components)
+and the labels drawn on top. You can pan (space+drag or middle-drag) and zoom (wheel). Click, shift-click or drag a rectangle on the background to
 select, then drag to move with grid snap. Labels
 tied to a widget with `for` move with it. Arrow keys nudge (shift moves 10x). Delete removes the selection, and
 Ctrl+Z / Ctrl+Y undo and redo. You can drag components from the palette or double-click them; a new control
@@ -45,11 +46,21 @@ group's next unplaced index if there is one. If not, an unpublished group grows 
 that's full spins off a new group instead (FX -> FX_1, shared by its param, input and light). The inspector
 lists those changes before you apply them.
 
+**Custom components** (inspector, with nothing selected): your plugin's own component classes (an `SvgPort`,
+`SvgKnob` or `SvgSwitch` subclass you wrote). Give each one its C++ class name, the kinds it's for, its SVG layers
+(paths relative to the plugin root, bottom first; the plugin's SVGs are suggested) and a footprint, which "from SVG"
+fills in. They then appear at the top of the palette and in the widget Class field, draw at their real size, and get
+the same overlap and edge checks as Rack's components. Like fonts, the SVGs load from the plugin folder (the one you
+opened, the one picked under Plugin folder, or `PLUGIN_DIR`); one that isn't found draws as a placeholder and its dot
+turns amber. Definitions live in the skin file (`components`, see [SPEC.md](SPEC.md)), so each module that uses a
+component lists it. Declare the class in the plugin's C++ yourself; gen_skin writes the name as is.
+
 **Theme** (inspector, with nothing selected): add, recolour, rename and delete theme colours and fonts. Renaming
 updates every `@name` and font reference, and anything still in use can't be deleted. Colour fields elsewhere
 suggest the theme's `@names` and Rack's stock light colours, with a swatch. Fonts load as real font faces so
 labels preview in the module's type. Their paths are relative to the plugin root, so either pick the plugin
-folder (Theme fonts > Plugin folder) or start the dev server with `PLUGIN_DIR=../your-plugin npm run dev`.
+folder (Theme fonts > Plugin folder) or start the dev server with `PLUGIN_DIR=../your-plugin npm run dev` (which
+serves the plugin's fonts and SVGs).
 
 ## Workflow: a brand new module (ljomi-systems)
 
@@ -74,7 +85,9 @@ rack-skin-editor. Here's the whole loop:
 
 3. **Lay out the controls in the editor.** In rack-skin-editor, run `npm run dev`, then click **Open folder…** and
    pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and
-   buttons, name them, set ranges and add labels, then **Save**.
+   buttons, name them, set ranges and add labels, then **Save**. If the panel uses your own jacks or knobs, add them
+   under **Custom components** first (inspector, nothing selected) and write their C++ classes where `plugin.hpp`
+   includes them.
 
 4. **Regenerate the C++ from the skin.** Do this after every save in the editor, from the `ljomi-systems` folder:
 
@@ -106,8 +119,8 @@ type-checks and builds.
 ## Plan
 
 1. Spec + validator. Done.
-2. Editor (scaffolded): load artwork, choose HP, component palette from Rack's ComponentLibrary, drag/snap/align,
-   inspector for interface entries, labels, theme; live validation; save/load skin files.
+2. Editor (scaffolded): load artwork, choose HP, component palette from Rack's ComponentLibrary plus the plugin's own
+   custom components, drag/snap/align, inspector for interface entries, labels, theme; live validation; save/load skin files.
 3. Plugin-side generator (lives in each plugin repo, since it knows that plugin's conventions). Started:
    ljomi-systems `tools/gen_skin.mjs` writes `src/<module>/<Slug>Skin.hpp` (enums, config calls, placement, light
    classes, theme, labels) and refuses to change anything published.

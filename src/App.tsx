@@ -11,6 +11,7 @@ import { Problems } from './editor/Problems.tsx';
 import { removeSelected, round3 } from './editor/ops.ts';
 import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
+import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
 
 const validate = makeValidator(schema);
 
@@ -36,6 +37,34 @@ export function App() {
     loadFonts(fonts, p => io.pluginFile(source, pluginRoot, p)).then(s => { if (live) setFontStatus(s); });
     return () => { live = false; };
   }, [fontsKey, source, pluginRoot]);
+  // Custom component layers: SVG paths relative to the plugin root, like fonts.
+  const [layerUrls, setLayerUrls] = useState<LayerUrls>({});
+  const layersKey = JSON.stringify(layerPaths(skin));
+  useEffect(() => {
+    if (!source) return;
+    const paths = JSON.parse(layersKey) as string[];
+    let live = true;
+    const made: string[] = [];
+    setLayerUrls(Object.fromEntries(paths.map(p => [p, undefined])));
+    Promise.all(paths.map(async p => {
+      const buf = await io.pluginFile(source, pluginRoot, p);
+      const u = buf ? URL.createObjectURL(new Blob([buf], { type: 'image/svg+xml' })) : null;
+      if (u) made.push(u);
+      return [p, u] as const;
+    })).then(pairs => { if (live) setLayerUrls(Object.fromEntries(pairs)); else made.forEach(u => URL.revokeObjectURL(u)); });
+    return () => { live = false; made.forEach(u => URL.revokeObjectURL(u)); };
+  }, [layersKey, source, pluginRoot]);
+  // SVGs in the plugin folder, suggested as custom component layers.
+  const [svgFiles, setSvgFiles] = useState<string[]>([]);
+  useEffect(() => {
+    const dir = pluginRoot ?? source?.dir;
+    if (!dir) { setSvgFiles([]); return; }
+    let live = true;
+    io.findSvgs(dir).then(f => { if (live) setSvgFiles(f.sort()); }, () => {});
+    return () => { live = false; };
+  }, [pluginRoot, source]);
+  const custom = useMemo(() => ({ skin, urls: layerUrls }), [skin, layerUrls]);
+
   const pickPluginRoot = () => run('Plugin folder', async () => {
     const dir = await io.pickPluginRoot();
     setPluginRoot(dir);
@@ -165,7 +194,7 @@ export function App() {
         <span className="status">{status}</span>
       </header>
       {skin ? (
-        <>
+        <CustomCtx.Provider value={custom}>
           <aside className="left">
             <div className="tabs">
               {(['components', 'interface'] as const).map(t => (
@@ -179,8 +208,8 @@ export function App() {
             <Problems result={result} skin={skin} dispatch={dispatch} />
           </main>
           <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts}
-            theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }} />
-        </>
+            theme={{ fontStatus, layerUrls, svgFiles, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }} />
+        </CustomCtx.Provider>
       ) : <main className="empty">Loading…</main>}
     </div>
   );

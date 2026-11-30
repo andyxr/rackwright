@@ -1,8 +1,8 @@
 // The panel: artwork, widgets, labels. Pan (drag background / middle button), wheel zoom, drag to move, drop to add.
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent as RPE } from 'react';
 import type { Skin, Widget, Kind } from '../core/types.ts';
-import { FOOT, HP_MM, PANEL_H } from '../core/check.ts';
-import { BY_CLASS, LIGHT_MM, lightSize } from '../core/components.ts';
+import { HP_MM, PANEL_H, footprint } from '../core/check.ts';
+import { LIGHT_MM, componentDef, lightSize } from '../core/components.ts';
 import { onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
 import { Glyph } from './Glyph.tsx';
 import { resolveColor } from './colors.ts';
@@ -200,7 +200,8 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     if (!raw) return;
     e.preventDefault();
     const { cls, kind } = JSON.parse(raw) as { cls: string; kind: Kind };
-    const def = BY_CLASS.get(cls)!;
+    const def = componentDef(skin, cls);
+    if (!def) return;
     const p = toMm(e);
     // addWidget appends, so the new widget's index is the current length.
     dispatch({
@@ -288,7 +289,7 @@ function WidgetView({ w, skin, assets, selected, onDown, px }: {
   return (
     <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
       <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
-      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : FOOT[w.widget] ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
+      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : footprint(skin, w.widget) ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
     </g>
   );
 }
