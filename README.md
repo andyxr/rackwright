@@ -14,8 +14,15 @@ npm install
 npm run dev        # http://localhost:5173, opens on the Tracker example
 ```
 
-Open your **plugin's root folder**. The editor finds every `*.skin.json` under it (e.g. `design/tracker/`), and
-the artwork (`../../res/Tracker.svg`), theme fonts and custom component SVGs resolve inside it.
+Click **Open folder…** and pick your **plugin's root folder** (the one with `plugin.json`), not a module's folder.
+A skin points at files all over the plugin: its artwork (`../../res/Tracker.svg`), theme fonts and custom control
+SVGs, and the browser can only read files inside the folder you opened. The component builder also writes into
+`res/components/` and `design/components.json`, so it only appears when the root is open.
+
+**Which module you're editing:** the editor finds every `*.skin.json` under the folder (up to four levels deep,
+skipping `node_modules`, `build`, `dist`, `dep` and hidden folders) and opens the first by path, alphabetically. With
+more than one, a dropdown next to the module name in the toolbar lists them all: pick the module you want there. It
+asks before discarding unsaved changes, and it doesn't remember your last pick between sessions.
 
 Rack's component SVGs are served from your Rack install (default `C:/Program Files/VCV/Rack2Free`; set
 `RACK_DIR` to override), not copied into this repo. Opening and saving folders uses the File System Access
