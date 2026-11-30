@@ -1,0 +1,213 @@
+// The panel: artwork, widgets, labels. Pan (drag background / middle button), wheel zoom, drag to move, drop to add.
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent as RPE } from 'react';
+import type { Skin, Widget, Kind } from '../core/types.ts';
+import { FOOT, HP_MM, PANEL_H } from '../core/check.ts';
+import { BY_CLASS, LIGHT_MM, lightSize } from '../core/components.ts';
+import type { Action, SelItem } from './store.ts';
+import { Glyph } from './Glyph.tsx';
+import { resolveColor } from './colors.ts';
+import { addWidget, labelTarget, round3, widgetKey } from './ops.ts';
+
+export interface Show { grid: boolean; labels: boolean; artwork: boolean }
+interface View { tx: number; ty: number; s: number }
+type Drag =
+  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: SelItem['kind']; i: number; x: number; y: number }[]; moved: boolean }
+  | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean };
+
+interface Props {
+  skin: Skin;
+  sel: SelItem[];
+  dispatch: Dispatch<Action>;
+  assets: Record<string, string | undefined>;
+  show: Show;
+  fitKey: number;
+}
+
+export const DND_TYPE = 'application/x-rack-component';
+
+export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
+  const drag = useRef<Drag | null>(null);
+  const W = skin.module.hp * HP_MM;
+  const grid = skin.editor?.grid ?? 0.5;
+  const snap = skin.editor?.snap ?? true;
+
+  const fit = () => {
+    const r = wrap.current!.getBoundingClientRect();
+    const s = Math.min((r.width - 40) / W, (r.height - 40) / PANEL_H);
+    setView({ s, tx: (r.width - W * s) / 2, ty: (r.height - PANEL_H * s) / 2 });
+  };
+  useLayoutEffect(fit, [fitKey, W]);
+
+  useEffect(() => {
+    const el = wrap.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      const k = Math.exp(-e.deltaY * 0.0015);
+      setView(v => {
+        const s = Math.min(Math.max(v.s * k, 0.5), 80);
+        return { s, tx: px - (px - v.tx) * (s / v.s), ty: py - (py - v.ty) * (s / v.s) };
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const toMm = (e: { clientX: number; clientY: number }) => {
+    const r = wrap.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left - view.tx) / view.s, y: (e.clientY - r.top - view.ty) / view.s };
+  };
+  const snapV = (v: number) => (snap ? Math.round(v / grid) * grid : v);
+  const isSel = (kind: SelItem['kind'], i: number) => sel.some(s => s.kind === kind && s.i === i);
+
+  const startItem = (kind: SelItem['kind'], i: number) => (e: RPE) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    let next = sel;
+    if (e.shiftKey || e.ctrlKey) {
+      next = isSel(kind, i) ? sel.filter(s => !(s.kind === kind && s.i === i)) : [...sel, { kind, i }];
+      dispatch({ type: 'select', sel: next });
+      return;
+    }
+    if (!isSel(kind, i)) { next = [{ kind, i }]; dispatch({ type: 'select', sel: next }); }
+    // Labels tied to a moving widget (label.for) move with it.
+    const keys = new Set(next.filter(s => s.kind === 'widget').map(s => widgetKey(skin.widgets[s.i])));
+    const items = next.map(s => ({ ...s, ...(s.kind === 'widget' ? skin.widgets[s.i] : skin.labels![s.i]) }))
+      .map(({ kind, i, x, y }) => ({ kind, i, x, y }));
+    (skin.labels ?? []).forEach((l, li) => {
+      const t = labelTarget(l);
+      if (t && keys.has(t) && !next.some(s => s.kind === 'label' && s.i === li)) items.push({ kind: 'label', i: li, x: l.x, y: l.y });
+    });
+    const p = toMm(e);
+    const anchor = kind === 'widget' ? skin.widgets[i] : skin.labels![i];
+    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false };
+    wrap.current!.setPointerCapture(e.pointerId);
+    dispatch({ type: 'checkpoint' });
+  };
+
+  const onDown = (e: RPE) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    drag.current = { mode: 'pan', cx: e.clientX, cy: e.clientY, tx: view.tx, ty: view.ty, moved: false };
+    wrap.current!.setPointerCapture(e.pointerId);
+  };
+
+  const onMove = (e: RPE) => {
+    const d = drag.current;
+    if (!d) return;
+    if (d.mode === 'pan') {
+      const dx = e.clientX - d.cx, dy = e.clientY - d.cy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+      setView(v => ({ ...v, tx: d.tx + dx, ty: d.ty + dy }));
+      return;
+    }
+    const p = toMm(e);
+    const dx = snapV(d.ax + p.x - d.sx) - d.ax, dy = snapV(d.ay + p.y - d.sy) - d.ay;
+    if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.s < 3) return;
+    d.moved = true;
+    dispatch({
+      type: 'edit', history: false, fn: draft => {
+        for (const it of d.items) {
+          const o = it.kind === 'widget' ? draft.widgets[it.i] : draft.labels![it.i];
+          o.x = round3(it.x + dx); o.y = round3(it.y + dy);
+        }
+      },
+    });
+  };
+
+  const onUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (d.mode === 'pan' && !d.moved) dispatch({ type: 'select', sel: [] });
+    if (d.mode === 'move' && !d.moved) dispatch({ type: 'dropCheckpoint' });
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    const raw = e.dataTransfer.getData(DND_TYPE);
+    if (!raw) return;
+    e.preventDefault();
+    const { cls, kind } = JSON.parse(raw) as { cls: string; kind: Kind };
+    const def = BY_CLASS.get(cls)!;
+    const p = toMm(e);
+    // addWidget appends, so the new widget's index is the current length.
+    dispatch({
+      type: 'edit',
+      fn: d => { addWidget(d, def, kind, round3(snapV(p.x)), round3(snapV(p.y))); },
+      sel: [{ kind: 'widget', i: skin.widgets.length }],
+    });
+  };
+
+  const art = show.artwork ? assets[skin.artwork.src] : undefined;
+
+  return (
+    <div
+      ref={wrap}
+      className="canvas"
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE)) e.preventDefault(); }}
+      onDrop={onDrop}
+    >
+      <svg width="100%" height="100%">
+        <defs>
+          <pattern id="grid" width={grid} height={grid} patternUnits="userSpaceOnUse">
+            <path d={`M ${grid} 0 L 0 0 0 ${grid}`} fill="none" stroke="#ffffff22" strokeWidth={0.04} />
+          </pattern>
+        </defs>
+        <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
+          <rect width={W} height={PANEL_H} fill="#1d222c" />
+          {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" />}
+          {show.grid && view.s * grid >= 5 && <rect width={W} height={PANEL_H} fill="url(#grid)" pointerEvents="none" />}
+          <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} />
+          {skin.widgets.map((w, i) => (
+            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} onDown={startItem('widget', i)} px={1 / view.s} />
+          ))}
+          {show.labels && (skin.labels ?? []).map((l, i) => (
+            <text
+              key={i}
+              className={'label' + (isSel('label', i) ? ' sel' : '')}
+              x={l.x} y={l.y}
+              fontSize={l.size ?? 3}
+              letterSpacing={l.letterSpacing}
+              textAnchor={l.align === 'left' ? 'start' : l.align === 'right' ? 'end' : 'middle'}
+              dominantBaseline="central"
+              fontFamily={l.font === 'display' ? 'var(--font-display)' : 'var(--font-text)'}
+              fill={resolveColor(l.color, skin, '#ffffff')}
+              onPointerDown={startItem('label', i)}
+            >{l.text}</text>
+          ))}
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+function WidgetView({ w, skin, assets, selected, onDown, px }: {
+  w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; onDown: (e: RPE) => void; px: number;
+}) {
+  if (w.type === 'display') {
+    const pv = w.preview ? assets[w.preview] : undefined;
+    return (
+      <g onPointerDown={onDown} className="item">
+        {pv
+          ? <image href={pv} x={w.x} y={w.y} width={w.w} height={w.h} preserveAspectRatio="none" />
+          : <rect x={w.x} y={w.y} width={w.w} height={w.h} fill="#05080fdd" stroke="#3b5470" strokeWidth={0.2} />}
+        {!pv && <text x={w.x + 1} y={w.y + 2.5} fontSize={2} fill="#7f93ad">{w.widget}{w.index !== undefined ? ' ' + w.index : ''}</text>}
+        {selected && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className="selbox" strokeWidth={2 * px} />}
+      </g>
+    );
+  }
+  const lightColor = w.type === 'light' ? resolveColor(w.color, skin, '#ed2c24') : w.light ? resolveColor(w.light.color, skin, '#ffffff') : undefined;
+  const lightMm = w.light ? LIGHT_MM[w.light.size ?? 'medium'] : undefined;
+  return (
+    <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
+      <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
+      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : FOOT[w.widget] ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
+    </g>
+  );
+}
