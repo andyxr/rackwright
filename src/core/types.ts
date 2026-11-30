@@ -69,6 +69,15 @@ export interface Published {
   lights?: number;
 }
 
+/** A plugin's own component class, drawn from its SVGs (SPEC "Custom components"). */
+export interface CustomComponent {
+  kinds: ('param' | 'input' | 'output')[];
+  layers: string[];          // SVG paths relative to the plugin root, bottom first
+  footprint?: number;        // diameter (mm) for overlap and edge checks
+  config?: 'param' | 'switch' | 'button' | 'latch';
+  lit?: boolean;             // has a light inside (createLightParamCentered)
+}
+
 export interface Skin {
   $schema?: string;
   specVersion: 1;
@@ -78,5 +87,6 @@ export interface Skin {
   interface: Record<ListKey, Group[]> & { published?: Published };
   widgets: Widget[];
   labels?: Label[];
+  components?: Record<string, CustomComponent>;
   editor?: { grid?: number; snap?: boolean; [k: string]: unknown };
 }

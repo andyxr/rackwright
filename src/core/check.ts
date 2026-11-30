@@ -10,6 +10,11 @@ export const FOOT: Record<string, number> = {
   Trimpot: 6.05, VCVButton: 6.1, VCVLightButton: 6.1, VCVLightLatch: 6.1, VCVBezel: 7.4, VCVLightBezel: 7.4,
 };
 
+/** Footprint diameter (mm) of a Rack class or a custom component; undefined if unknown. */
+export function footprint(skin: Skin | null | undefined, cls: string): number | undefined {
+  return FOOT[cls] ?? skin?.components?.[cls]?.footprint;
+}
+
 export const KINDS: Record<Kind, ListKey> = { param: 'params', input: 'inputs', output: 'outputs', light: 'lights' };
 
 export interface CheckResult { errors: string[]; warnings: string[] }
@@ -55,8 +60,13 @@ export function check(spec: Skin, older?: Skin | null): CheckResult {
     ref(w.type, w.id, w.index, where);
     if (w.light) { ref('light', w.light.id, w.light.index ?? w.index, where + ' light'); colorOk(w.light.color, where); }
     if (w.color) colorOk(w.color, where);
-    const d = FOOT[w.widget];
-    if (!d) { warnings.push(where + ': unknown component ' + w.widget + ' (no footprint checks)'); return; }
+    const custom = spec.components?.[w.widget];
+    if (custom && !(custom.kinds as string[]).includes(w.type)) warnings.push(where + ': custom component ' + w.widget + ' is not declared for ' + w.type + 's');
+    const d = footprint(spec, w.widget);
+    if (!d) {
+      warnings.push(where + ': ' + (custom ? 'custom component ' + w.widget + ' has no footprint' : 'unknown component ' + w.widget) + ' (no footprint checks)');
+      return;
+    }
     const r = d / 2;
     if (w.x - r < 0 || w.y - r < 0 || w.x + r > W + 1e-6 || w.y + r > PANEL_H + 1e-6) errors.push(where + ': footprint crosses the panel edge');
     for (const c of circles) {
@@ -69,6 +79,11 @@ export function check(spec: Skin, older?: Skin | null): CheckResult {
     for (const g of m.values())
       for (let i = 0; i < (g.count || 1); i++)
         if (!placed.has(t + ':' + g.id + '[' + i + ']')) warnings.push(KINDS[t] + '.' + g.id + '[' + i + '] is not on the panel');
+
+  for (const [cls, c] of Object.entries(spec.components || {})) {
+    if (FOOT[cls]) warnings.push('components.' + cls + ': shadows the Rack component of the same name');
+    if (!c.layers.length) warnings.push('components.' + cls + ': no SVG layers');
+  }
 
   (spec.labels || []).forEach((l, i) => {
     colorOk(l.color, 'labels[' + i + ']');

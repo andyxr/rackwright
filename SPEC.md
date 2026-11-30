@@ -14,7 +14,8 @@ reads and writes it; the plugin repo turns it into C++. It is the only thing the
 - **Units are millimetres**, origin at the panel's top left. A panel is `hp x 5.08` mm wide and 128.5 mm high.
 - Controls are positioned by their **centre** (Rack's `create*Centered`). Displays by their top-left corner plus
   `w`/`h`. Labels by the **vertical middle** of the text, with `align` deciding what `x` means.
-- Paths are relative to the skin file (artwork) or to the plugin root (fonts, which ship in the plugin).
+- Paths are relative to the skin file (artwork) or to the plugin root (fonts and custom component SVGs, which ship
+  in the plugin).
 - Colours are `#rrggbb`/`#rrggbbaa`, a theme reference `@name`, or for lights one of Rack's stock
   colours (`red`, `green`, `yellow`, `blue`, `white`).
 
@@ -29,6 +30,7 @@ reads and writes it; the plugin repo turns it into C++. It is the only thing the
 | `interface` | What the module exposes, **in enum order**. See below. |
 | `widgets` | Where each interface entry appears on the panel, plus code-drawn displays. |
 | `labels` | Panel text. |
+| `components` | The plugin's own component classes and their SVGs. See "Custom components". |
 | `editor` | Editor-only state (grid, snap, guides). Generators ignore it. |
 
 ## Interface: the part that must never break
@@ -72,7 +74,8 @@ that breaks it, and the editor should grey out deleting a frozen entry.
 - `type`: `param`, `input`, `output`, `light` or `display`.
 - `widget`: a Rack component class (`RoundSmallBlackKnob`, `Trimpot`, `PJ301MPort`, `DarkPJ301MPort`,
   `VCVButton`, `VCVLightButton`, `VCVLightLatch`, ...). The editor draws it from Rack's own component SVGs, so
-  sizes are exact. Unknown classes are allowed (custom components) but skip the footprint checks.
+  sizes are exact. It can also be a key of `components` (below). Other unknown classes are allowed but are drawn
+  as placeholders and skip the footprint checks.
 - `id` + `index` point into the interface. Each element is placed at most once; unplaced ones are warnings.
 - `light` (params only): the light inside a lit button, which is also an interface entry. `index` defaults to the
   widget's. A custom `color` makes the generator emit a light class for it.
@@ -81,6 +84,27 @@ that breaks it, and the editor should grey out deleting a frozen entry.
 **Displays** are screens the module draws in code (`type: "display"`): `x`, `y`, `w`, `h`, `widget` = the C++
 class the module defines, `id` (+ `index`) to name it, `interactive` if it takes clicks, and `preview`, an
 image the editor shows in its place while designing. They are opaque: artwork under them is hidden.
+
+## Custom components
+
+```json
+"components": {
+  "LjJack": { "kinds": ["input", "output"], "layers": ["res/components/LjJack.svg"], "footprint": 8.4 },
+  "LjKnob": { "kinds": ["param"], "layers": ["res/components/LjKnob_bg.svg", "res/components/LjKnob.svg"], "footprint": 10 }
+}
+```
+
+The plugin's own component classes, keyed by C++ class name; widgets use them by that name in `widget`.
+
+- `kinds`: which widget types may use it (`param`, `input`, `output`). Lights take a colour, not a class.
+- `layers`: SVG paths relative to the plugin root, bottom first, drawn centred at the widget's position at their
+  own size (Rack reads unitless SVG at 75 DPI). For a knob, list the static background, then the rotating part.
+- `footprint`: diameter in mm for the overlap and edge checks; without it those checks are skipped (a warning).
+- `config` (params): what a new widget of this class configures: `param` (default), `switch`, `button`, `latch`.
+- `lit` (params): it holds a light (`createLightParamCentered`), so the class must be a template taking the light.
+
+The generator writes the class name as is; the plugin defines it (e.g. an `app::SvgPort` subclass loading the same
+SVG) somewhere `plugin.hpp` includes.
 
 ## Labels
 

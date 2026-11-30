@@ -161,6 +161,61 @@
         "$ref": "#/$defs/label"
       }
     },
+    "components": {
+      "type": "object",
+      "description": "The plugin's own component classes, keyed by C++ class name. Widgets use them by name in `widget`.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "kinds",
+          "layers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "param",
+                "input",
+                "output"
+              ]
+            },
+            "description": "Widget types it can be used for."
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "SVG paths relative to the plugin root, bottom first."
+          },
+          "footprint": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Diameter (mm) for overlap and edge checks."
+          },
+          "config": {
+            "enum": [
+              "param",
+              "switch",
+              "button",
+              "latch"
+            ],
+            "description": "Params: what a new widget of this class configures. Default param."
+          },
+          "lit": {
+            "type": "boolean",
+            "description": "Has a light inside (createLightParamCentered); the class must be a template taking the light."
+          }
+        }
+      }
+    },
     "editor": {
       "type": "object",
       "description": "Editor-only state (grid, snap, guides, zoom). Generators ignore it."
@@ -314,7 +369,7 @@
         },
         "widget": {
           "type": "string",
-          "description": "Rack component class (RoundSmallBlackKnob, PJ301MPort, VCVLightButton, ...) or, for a display, the C++ widget the module defines."
+          "description": "Rack component class (RoundSmallBlackKnob, PJ301MPort, VCVLightButton, ...), a key of `components`, or, for a display, the C++ widget the module defines."
         },
         "x": {
           "type": "number"
