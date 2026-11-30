@@ -224,15 +224,10 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
       onDrop={onDrop}
     >
       <svg width="100%" height="100%">
-        <defs>
-          <pattern id="grid" width={grid} height={grid} patternUnits="userSpaceOnUse">
-            <path d={`M ${grid} 0 L 0 0 0 ${grid}`} fill="none" stroke="#ffffff22" strokeWidth={0.04} />
-          </pattern>
-        </defs>
         <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
           <rect width={W} height={PANEL_H} fill="#1d222c" />
           {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" />}
-          {show.grid && view.s * grid >= 5 && <rect width={W} height={PANEL_H} fill="url(#grid)" pointerEvents="none" />}
+          {show.grid && <GridLines w={W} h={PANEL_H} grid={grid} scale={view.s} />}
           <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} />
           {skin.widgets.map((w, i) => (
             <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} onDown={startItem('widget', i)} px={1 / view.s} />
@@ -245,6 +240,31 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
         </g>
       </svg>
     </div>
+  );
+}
+
+/** Minor lines every grid step once they're at least this many screen pixels apart; major lines at the first
+ *  multiple of the grid that's at least MAJOR_PX apart, so something always shows at any zoom. */
+const MINOR_PX = 6;
+const MAJOR_PX = 24;
+const MAJOR_STEPS = [5, 10, 20, 50, 100, 200, 500];
+
+function GridLines({ w, h, grid, scale }: { w: number; h: number; grid: number; scale: number }) {
+  const px = scale * grid;
+  const k = MAJOR_STEPS.find(m => px * m >= MAJOR_PX) ?? MAJOR_STEPS[MAJOR_STEPS.length - 1];
+  const lines = (step: number, skip: number) => {
+    let d = '';
+    for (let i = 1; i * step < w; i++) if (!skip || i % skip) d += `M${round3(i * step)} 0V${h}`;
+    for (let i = 1; i * step < h; i++) if (!skip || i % skip) d += `M0 ${round3(i * step)}H${w}`;
+    return d;
+  };
+  // Mid-grey reads on both light and dark artwork; 1 screen pixel wide at any zoom.
+  const common = { fill: 'none', vectorEffect: 'non-scaling-stroke', strokeWidth: 1, shapeRendering: 'crispEdges' } as const;
+  return (
+    <g pointerEvents="none">
+      {px >= MINOR_PX && <path d={lines(grid, k)} stroke="#80808059" {...common} />}
+      <path d={lines(grid * k, 0)} stroke="#808080b3" {...common} />
+    </g>
   );
 }
 
