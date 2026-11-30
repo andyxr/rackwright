@@ -1,12 +1,13 @@
-// Custom component layers (plugin-root SVG paths) resolved to URLs, shared with every Glyph.
+// The plugin's component library and its SVG layers resolved to URLs, shared with every Glyph.
 import { createContext } from 'react';
-import type { Skin } from '../core/types.ts';
+import { drawLayers, type Library } from '../core/library.ts';
 
 /** path -> blob URL; undefined while loading, null if not found. */
 export type LayerUrls = Record<string, string | null | undefined>;
 
-export const CustomCtx = createContext<{ skin: Skin | null; urls: LayerUrls }>({ skin: null, urls: {} });
+/** lib: the loaded library (null if none); ref: its path relative to the skin, for skin.componentLibrary. */
+export const CustomCtx = createContext<{ lib: Library | null; urls: LayerUrls; ref?: string }>({ lib: null, urls: {} });
 
-export function layerPaths(skin: Skin | null | undefined): string[] {
-  return [...new Set(Object.values(skin?.components ?? {}).flatMap(c => c.layers))];
+export function layerPaths(lib: Library | null | undefined): string[] {
+  return [...new Set(Object.values(lib?.components ?? {}).flatMap(drawLayers))];
 }

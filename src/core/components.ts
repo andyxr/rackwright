@@ -1,7 +1,8 @@
 // Rack ComponentLibrary classes the editor knows how to draw. Layers are SVGs in Rack's res/ComponentLibrary,
 // bottom first, served at /rack/ by the dev server (see vite.config.ts). Unknown classes still load and save;
 // they're drawn as a placeholder circle.
-import type { Kind, Skin } from './types.ts';
+import type { Kind } from './types.ts';
+import { configOf, drawLayers, kindsOf, type Library } from './library.ts';
 
 export interface ComponentDef {
   cls: string;
@@ -11,6 +12,7 @@ export interface ComponentDef {
   lit?: boolean;             // has a light inside (createLightParamCentered)
   config?: 'param' | 'switch' | 'button' | 'latch';
   custom?: boolean;          // layers are plugin-root paths, not Rack ComponentLibrary names
+  positions?: number;        // switches: how many positions
 }
 
 const knob = (cls: string, layers = [cls + '_bg', cls]): ComponentDef => ({ cls, kinds: ['param'], group: 'Knobs', layers, config: 'param' });
@@ -32,8 +34,8 @@ export const COMPONENTS: ComponentDef[] = [
   { cls: 'TL1105', kinds: ['param'], group: 'Buttons', layers: ['TL1105_0'], config: 'button' },
   { cls: 'CKD6', kinds: ['param'], group: 'Buttons', layers: ['CKD6_0'], config: 'button' },
   { cls: 'CKSS', kinds: ['param'], group: 'Switches', layers: ['CKSS_0'], config: 'switch' },
-  { cls: 'CKSSThree', kinds: ['param'], group: 'Switches', layers: ['CKSSThree_0'], config: 'switch' },
-  { cls: 'NKK', kinds: ['param'], group: 'Switches', layers: ['NKK_0'], config: 'switch' },
+  { cls: 'CKSSThree', kinds: ['param'], group: 'Switches', layers: ['CKSSThree_0'], config: 'switch', positions: 3 },
+  { cls: 'NKK', kinds: ['param'], group: 'Switches', layers: ['NKK_0'], config: 'switch', positions: 3 },
   { cls: 'PJ301MPort', kinds: ['input', 'output'], group: 'Ports', layers: ['PJ301M'] },
   { cls: 'DarkPJ301MPort', kinds: ['input', 'output'], group: 'Ports', layers: ['PJ301M-dark'] },
   { cls: 'CL1362Port', kinds: ['input', 'output'], group: 'Ports', layers: ['CL1362'] },
@@ -45,15 +47,15 @@ export const COMPONENTS: ComponentDef[] = [
 
 export const BY_CLASS = new Map(COMPONENTS.map(c => [c.cls, c]));
 
-/** A Rack class, or one of the skin's custom components. */
-export function componentDef(skin: Skin | null | undefined, cls: string): ComponentDef | undefined {
+/** A Rack class, or one of the plugin's custom components. */
+export function componentDef(lib: Library | null | undefined, cls: string): ComponentDef | undefined {
   const b = BY_CLASS.get(cls);
   if (b) return b;
-  const c = skin?.components?.[cls];
+  const c = lib?.components[cls];
   if (!c) return undefined;
   return {
-    cls, kinds: c.kinds, group: 'Custom', layers: c.layers, lit: c.lit, custom: true,
-    config: c.kinds.includes('param') ? c.config ?? 'param' : undefined,
+    cls, kinds: kindsOf(c), group: 'Custom', layers: drawLayers(c), lit: c.type === 'button' && !!c.lit, custom: true,
+    config: configOf(c), positions: c.type === 'switch' ? c.frames?.length : undefined,
   };
 }
 

@@ -1,19 +1,18 @@
 // Properties of the selection; module settings when nothing is selected.
-import { useState, useEffect, type Dispatch, type ReactNode } from 'react';
+import { useContext, useState, useEffect, type Dispatch, type ReactNode } from 'react';
 import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
 import { KINDS } from '../core/check.ts';
 import { BY_CLASS, COMPONENTS } from '../core/components.ts';
-import type { CustomComponent } from '../core/types.ts';
+import { kindsOf, type Library } from '../core/library.ts';
 import { Glyph } from './Glyph.tsx';
-import { useSvgSizes } from './svgSize.ts';
-import type { LayerUrls } from './custom.ts';
+import { CustomCtx } from './custom.ts';
 import { onCanvas, type Action, type SelItem } from './store.ts';
 import { ENTRY_DND } from './Canvas.tsx';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import { RACK_COLORS, resolveColor } from './colors.ts';
 import type { FontStatus } from './fonts.ts';
 import {
-  colorUses, fontUses, renameColor, renameFont, uniqueKey, componentUses, renameComponent,
+  colorUses, fontUses, renameColor, renameFont, uniqueKey, componentUses,
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
   centre, deleteGroup, entryName, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
   renameGroup, setCount, setNaming,
@@ -72,12 +71,12 @@ const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section><h3>{title}</h3>{children}</section>;
 
 export interface ThemeEnv {
-  fontStatus: Record<string, FontStatus>; layerUrls: LayerUrls; svgFiles: string[];
+  fontStatus: Record<string, FontStatus>;
   pluginRoot: string | null; pickPluginRoot: (() => void) | null;
 }
 
-export function Inspector({ skin, sel, dispatch, onPreview, theme }: {
-  skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv;
+export function Inspector({ skin, sel, dispatch, onPreview, theme, library }: {
+  skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv; library: LibraryEnv;
 }) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
   const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
@@ -86,7 +85,7 @@ export function Inspector({ skin, sel, dispatch, onPreview, theme }: {
     <aside className="inspector">
       {sel.length === 0 && <ModulePanel skin={skin} edit={edit} />}
       {sel.length === 0 && <ThemeSection skin={skin} edit={edit} env={theme} />}
-      {sel.length === 0 && <CustomSection skin={skin} edit={edit} env={theme} />}
+      {sel.length === 0 && <CustomSection skin={skin} env={library} />}
       {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
       {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
@@ -128,12 +127,13 @@ function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; e
   // The group editor speaks Actions; inside the widget panel only its edits matter (selection stays on the widget).
   const editDispatch = (a: Action) => { if (a.type === 'edit') edit(a.fn); };
   const set = (fn: (w: Widget) => void) => edit(d => fn(d.widgets[i]));
+  const { lib } = useContext(CustomCtx);
   const isDisplay = w.type === 'display';
   const kind = w.type as Kind;
   const groups = isDisplay ? [] : skin.interface[KINDS[kind]];
   const g = groups.find(g => g.id === w.id);
   const classes = [
-    ...Object.entries(skin.components ?? {}).filter(([, c]) => !isDisplay && (c.kinds as Kind[]).includes(kind)).map(([cls]) => cls),
+    ...Object.entries(lib?.components ?? {}).filter(([, c]) => !isDisplay && kindsOf(c).includes(kind)).map(([cls]) => cls),
     ...COMPONENTS.filter(c => isDisplay || c.kinds.includes(kind)).map(c => c.cls),
   ];
   return (
@@ -353,15 +353,16 @@ export function GroupEditor({ skin, t, i, dispatch, compact, current }: {
 }
 
 /** Offset for a plain duplicate: one selection-width to the right, on the grid. */
-export function duplicateOffset(skin: Skin, sel: ReturnType<typeof onCanvas>): Offset {
-  const b = bounds(skin, sel);
+export function duplicateOffset(skin: Skin, sel: ReturnType<typeof onCanvas>, lib?: Library | null): Offset {
+  const b = bounds(skin, sel, lib);
   const g = skin.editor?.grid ?? 0.5;
   return { dx: b ? Math.ceil((b.x1 - b.x0 + 2) / g) * g : 10, dy: 0 };
 }
 
 function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: ReturnType<typeof onCanvas>; dispatch: D; onPreview: (o: Offset[]) => void }) {
   const g = skin.editor?.grid ?? 0.5;
-  const b = bounds(skin, sel)!;
+  const { lib } = useContext(CustomCtx);
+  const b = bounds(skin, sel, lib)!;
   const step = (v: number) => round3(Math.ceil((v + 2) / g) * g);
   const [cols, setCols] = useState(1);
   const [rows, setRows] = useState(1);
@@ -384,7 +385,7 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
   return (
     <Section title="Duplicate / array">
       <div className="buttons">
-        <button onClick={() => { const o = duplicateOffset(skin, sel); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels); }, sel: simulateNewSel(skin, sel, [o]) }); }}
+        <button onClick={() => { const o = duplicateOffset(skin, sel, lib); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels); }, sel: simulateNewSel(skin, sel, [o]) }); }}
           title="Ctrl+D">Duplicate</button>
       </div>
       <div className="grid2">
@@ -505,109 +506,40 @@ function KeyInput({ value, onCommit, mono, list }: { value: string; onCommit: (v
   );
 }
 
-// ---- Custom components: the plugin's own C++ classes, drawn from its SVGs (SPEC "Custom components").
+// ---- Custom components: the plugin's component library (SPEC "Custom components"), made in the builder.
 
-const CLASS_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const CUSTOM_KINDS = ['param', 'input', 'output'] as const;
-
-function CustomSection({ skin, edit, env }: { skin: Skin; edit: (fn: (d: Skin) => void) => void; env: ThemeEnv }) {
-  const comps = skin.components ?? {};
-  const [err, setErr] = useState('');
-  const rename = (from: string, to: string) => {
-    to = to.trim();
-    if (to === from) return;
-    if (!CLASS_RE.test(to)) return setErr('Class names are letters, digits and _, not starting with a digit.');
-    if (to in comps || BY_CLASS.has(to)) return setErr(to + ' already exists.');
-    setErr('');
-    edit(d => renameComponent(d, from, to));
-  };
-  const add = () => edit(d => {
-    d.components = { ...d.components, [uniqueKey(d.components, 'MyComponent')]: { kinds: ['input', 'output'], layers: [''] } };
-  });
-  return (
-    <Section title="Custom components">
-      {Object.entries(comps).map(([name, c]) => (
-        <CustomCard key={name} name={name} c={c} uses={componentUses(skin, name)} env={env}
-          onRename={to => rename(name, to)}
-          set={fn => edit(d => fn(d.components![name]))}
-          onDelete={() => edit(d => { delete d.components![name]; if (!Object.keys(d.components!).length) delete d.components; })} />
-      ))}
-      <button className="mini" onClick={add}>+ component</button>
-      <datalist id="svg-files">{env.svgFiles.map(f => <option key={f} value={f} />)}</datalist>
-      {!env.pluginRoot && env.pickPluginRoot && (
-        <div className="kv"><span>Plugin folder</span><span>(not set) <button className="mini" onClick={env.pickPluginRoot}>Pick...</button></span></div>
-      )}
-      <p className="hint">
-        Your plugin's own component classes. Layers are SVGs relative to the plugin root, bottom first. Declare the
-        class in C++ (e.g. in plugin.hpp): the generator uses the name as is.
-      </p>
-      {err && <p className="hint error">{err}</p>}
-    </Section>
-  );
+export interface LibraryEnv {
+  lib: Library | null;
+  path: string | null;                    // the library file, inside the opened folder
+  canBuild: boolean;                      // the opened folder is the plugin root
+  openBuilder: (name?: string) => void;
+  remove: (name: string) => void;
 }
 
-function CustomCard({ name, c, uses, env, onRename, set, onDelete }: {
-  name: string; c: CustomComponent; uses: number; env: ThemeEnv;
-  onRename: (to: string) => void; set: (fn: (c: CustomComponent) => void) => void; onDelete: () => void;
-}) {
-  const urls = c.layers.map(l => env.layerUrls[l]);
-  const found = urls.filter((u): u is string => !!u);
-  const sizes = useSvgSizes(found);
-  const svgMm = Math.round(Math.max(0, ...sizes.map(s => (s ? Math.max(s.w, s.h) : 0))) * 100) / 100;
-  const status = urls.some(u => u === null) ? 'missing' : c.layers.length && found.length === c.layers.length ? 'loaded' : '';
-  const isParam = c.kinds.includes('param');
-  const toggleKind = (k: typeof CUSTOM_KINDS[number], on: boolean) => set(c => {
-    const next = CUSTOM_KINDS.filter(x => (x === k ? on : c.kinds.includes(x)));
-    if (next.length) c.kinds = next;
-    if (!next.includes('param')) { delete c.config; delete c.lit; }
-  });
+function CustomSection({ skin, env }: { skin: Skin; env: LibraryEnv }) {
+  const comps = Object.entries(env.lib?.components ?? {});
   return (
-    <div className="custom-card">
-      <div className="theme-row font">
-        <span className={'fstatus ' + status} title={status === 'missing' ? 'An SVG layer was not found: check the path, or pick the plugin folder' : status} />
-        <KeyInput value={name} mono onCommit={onRename} />
-        <svg className="custom-preview" viewBox="-7 -7 14 14"><Glyph cls={name} /></svg>
-        <span className="uses" title="Widgets using it">{uses}</span>
-        <button className="mini" disabled={uses > 0} title={uses ? 'Widgets use it: change their class first' : 'Delete'} onClick={onDelete}>x</button>
-      </div>
-      <div className="field"><span>Kinds</span>
-        <span className="kinds">
-          {CUSTOM_KINDS.map(k => (
-            <label key={k}><input type="checkbox" checked={c.kinds.includes(k)} onChange={e => toggleKind(k, e.target.checked)} />{k}</label>
-          ))}
-        </span>
-      </div>
-      <div className="field"><span>Layers</span>
-        <div className="layers">
-          {c.layers.map((l, i) => (
-            <div key={i} className="layer-row">
-              <KeyInput value={l} mono list="svg-files" onCommit={v => set(c => { c.layers[i] = v.trim(); })} />
-              <button className="mini" title="Remove layer" onClick={() => set(c => { c.layers.splice(i, 1); })}>x</button>
-            </div>
-          ))}
-          <button className="mini" onClick={() => set(c => { c.layers.push(''); })}>+ layer</button>
-        </div>
-      </div>
-      <div className="field"><span>Footprint mm</span>
-        <span className="footprint">
-          <KeyInput value={c.footprint === undefined ? '' : String(c.footprint)} onCommit={v => set(c => {
-            const n = Number(v);
-            if (v.trim() && n > 0) c.footprint = n; else delete c.footprint;
-          })} />
-          {svgMm > 0 && svgMm !== c.footprint && (
-            <button className="mini" title="Use the largest layer's size" onClick={() => set(c => { c.footprint = svgMm; })}>{svgMm} from SVG</button>
-          )}
-        </span>
-      </div>
-      {isParam && (
-        <>
-          <Select label="Param type" value={c.config ?? 'param'} options={['param', 'switch', 'button', 'latch']}
-            onChange={v => set(c => { if (v === 'param') delete c.config; else c.config = v as CustomComponent['config']; })} />
-          <label className="field"><span>Has light</span>
-            <input type="checkbox" checked={!!c.lit} onChange={e => set(c => { if (e.target.checked) c.lit = true; else delete c.lit; })} />
-          </label>
-        </>
-      )}
-    </div>
+    <Section title="Custom components">
+      {comps.map(([name, c]) => {
+        const uses = componentUses(skin, name);
+        return (
+          <div key={name} className="custom-row">
+            <svg className="custom-preview" viewBox="-7 -7 14 14"><Glyph cls={name} /></svg>
+            <code title={c.from ? 'Artwork: ' + c.from : undefined}>{name}</code>
+            <small>{c.type}{c.external ? ', own C++' : ''}</small>
+            <span className="uses" title="Widgets using it in this skin">{uses}</span>
+            <button className="mini" disabled={!env.canBuild} onClick={() => env.openBuilder(name)}>Edit</button>
+            <button className="mini" disabled={uses > 0 || !env.canBuild} title={uses ? 'Widgets use it: change their class first' : 'Remove from the library'} onClick={() => env.remove(name)}>x</button>
+          </div>
+        );
+      })}
+      {env.canBuild
+        ? <button className="mini" onClick={() => env.openBuilder()}>+ New control…</button>
+        : <p className="hint">Open your plugin's root folder (the one with plugin.json) to make your own controls.</p>}
+      <p className="hint">
+        Your plugin's own knobs, switches, buttons and jacks, shared by all its modules{env.path ? <> (<code>{env.path}</code>)</> : null}.
+        The plugin's generator writes their C++ classes.
+      </p>
+    </Section>
   );
 }
