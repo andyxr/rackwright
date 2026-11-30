@@ -1,0 +1,499 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/andyxr/rack-skin-editor/schema/skin.schema.json",
+  "title": "Rack module skin",
+  "description": "One VCV Rack module: its artwork, theme, interface (params/inputs/outputs/lights in enum order) and panel placement. Units are mm, origin top left of the panel.",
+  "type": "object",
+  "required": [
+    "specVersion",
+    "module",
+    "artwork",
+    "interface",
+    "widgets"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "specVersion": {
+      "const": 1
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "slug",
+        "name",
+        "hp"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hp": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 84
+        }
+      }
+    },
+    "artwork": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "src": {
+          "type": "string",
+          "description": "Panel SVG, relative to this file. Absent: plain panel in theme.colors.panel."
+        },
+        "runtimeLabels": {
+          "type": "boolean",
+          "default": true,
+          "description": "true: labels are drawn by code at runtime; false: they are already in the artwork as paths."
+        }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fonts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Font name -> TTF path in the plugin (relative to the plugin root)."
+        },
+        "colors": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/hex"
+          },
+          "description": "Named colours; referenced elsewhere as \"@name\"."
+        }
+      }
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "params",
+        "inputs",
+        "outputs",
+        "lights"
+      ],
+      "properties": {
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paramGroup"
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/portGroup"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/portGroup"
+          }
+        },
+        "lights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lightGroup"
+          }
+        },
+        "published": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Frozen prefix: the first N entries of each list shipped in a release and may never change id, count or position.",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "params": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "inputs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "outputs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lights": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "widgets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/widget"
+      }
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "editor": {
+      "type": "object",
+      "description": "Editor-only state (grid, snap, guides, zoom). Generators ignore it."
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "colorRef": {
+      "type": "string",
+      "pattern": "^(@[A-Za-z_][A-Za-z0-9_]*|#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})|red|green|yellow|blue|white)$"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "Upper-case C++ enum stem; the generator appends _PARAM/_INPUT/_OUTPUT/_LIGHT."
+    },
+    "group": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": ">1 makes an array (Rack ENUMS(ID, count))."
+        },
+        "name": {
+          "type": "string",
+          "description": "Tooltip name; {n} = index + 1, {i} = index."
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "One name per index, instead of name."
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "paramGroup": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/group"
+        }
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "config": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "param",
+                "switch",
+                "button"
+              ]
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "default": {
+              "type": "number"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "displayBase": {
+              "type": "number"
+            },
+            "displayMultiplier": {
+              "type": "number"
+            },
+            "displayOffset": {
+              "type": "number"
+            },
+            "snap": {
+              "type": "boolean"
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "switch: one label per position."
+            }
+          }
+        }
+      }
+    },
+    "portGroup": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/group"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "lightGroup": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/group"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "ref": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "required": [
+        "type",
+        "widget"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "param",
+            "input",
+            "output",
+            "light",
+            "display"
+          ]
+        },
+        "widget": {
+          "type": "string",
+          "description": "Rack component class (RoundSmallBlackKnob, PJ301MPort, VCVLightButton, ...) or, for a display, the C++ widget the module defines."
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "description": "Free text for the designer; not used by generators."
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/ref"
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "display"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "id",
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "properties": {
+              "w": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "h": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "interactive": {
+                "type": "boolean",
+                "description": "Receives mouse events (else the generator may skip hit testing)."
+              },
+              "preview": {
+                "type": "string",
+                "description": "Image shown in the editor in place of the code-drawn screen."
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "id",
+              "x",
+              "y"
+            ],
+            "description": "x, y = centre (Rack create*Centered)."
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "param"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "light": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false,
+                "description": "Light inside a lit button/latch (createLightParamCentered).",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "size": {
+                    "enum": [
+                      "small",
+                      "medium",
+                      "large"
+                    ],
+                    "default": "medium"
+                  },
+                  "color": {
+                    "$ref": "#/$defs/colorRef"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "light"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "color": {
+                "$ref": "#/$defs/colorRef"
+              },
+              "size": {
+                "enum": [
+                  "tiny",
+                  "small",
+                  "medium",
+                  "large"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "label": {
+      "type": "object",
+      "required": [
+        "text",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number",
+          "description": "Vertical middle of the text."
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Font size in mm."
+        },
+        "font": {
+          "type": "string",
+          "description": "Key of theme.fonts."
+        },
+        "color": {
+          "$ref": "#/$defs/colorRef"
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "default": "center"
+        },
+        "letterSpacing": {
+          "type": "number",
+          "description": "mm."
+        },
+        "for": {
+          "type": "string",
+          "description": "Optional \"type:ID[index]\" of the widget this labels, so moving the widget can move its label."
+        }
+      }
+    }
+  }
+}
