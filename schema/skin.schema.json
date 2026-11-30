@@ -161,6 +161,10 @@
         "$ref": "#/$defs/label"
       }
     },
+    "componentLibrary": {
+      "type": "string",
+      "description": "The plugin's component library (its own control classes), relative to this file, e.g. ../components.json. See components.schema.json."
+    },
     "editor": {
       "type": "object",
       "description": "Editor-only state (grid, snap, guides, zoom). Generators ignore it."
@@ -314,7 +318,7 @@
         },
         "widget": {
           "type": "string",
-          "description": "Rack component class (RoundSmallBlackKnob, PJ301MPort, VCVLightButton, ...) or, for a display, the C++ widget the module defines."
+          "description": "Rack component class (RoundSmallBlackKnob, PJ301MPort, VCVLightButton, ...), a key of `components`, or, for a display, the C++ widget the module defines."
         },
         "x": {
           "type": "number"

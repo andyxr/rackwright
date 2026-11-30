@@ -78,5 +78,6 @@ export interface Skin {
   interface: Record<ListKey, Group[]> & { published?: Published };
   widgets: Widget[];
   labels?: Label[];
+  componentLibrary?: string;  // the plugin's component library, relative to this file (SPEC "Custom components")
   editor?: { grid?: number; snap?: boolean; [k: string]: unknown };
 }

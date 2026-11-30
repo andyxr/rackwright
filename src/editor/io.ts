@@ -1,5 +1,6 @@
 // Files: the bundled example over HTTP, or a folder on disk via the File System Access API (Chrome/Edge).
 import type { Skin } from '../core/types.ts';
+import type { Library } from '../core/library.ts';
 import type { Source } from './store.ts';
 
 export const serialize = (skin: Skin) => JSON.stringify(skin, null, 2) + '\n';
@@ -20,6 +21,17 @@ async function findSkins(dir: FileSystemDirectoryHandle, prefix = '', depth = 0,
     if (h.kind === 'file' && h.name.endsWith('.skin.json')) out.push(prefix + h.name);
     else if (h.kind === 'directory' && depth < 4 && !SKIP.has(h.name) && !h.name.startsWith('.'))
       await findSkins(h as FileSystemDirectoryHandle, prefix + h.name + '/', depth + 1, out);
+  }
+  return out;
+}
+
+/** *.svg files under a folder (for custom component layer suggestions), '/'-separated, at most 500. */
+export async function findSvgs(dir: FileSystemDirectoryHandle, prefix = '', depth = 0, out: string[] = []): Promise<string[]> {
+  for await (const h of dir.values()) {
+    if (out.length >= 500) break;
+    if (h.kind === 'file' && h.name.toLowerCase().endsWith('.svg')) out.push(prefix + h.name);
+    else if (h.kind === 'directory' && depth < 4 && !SKIP.has(h.name) && !h.name.startsWith('.'))
+      await findSvgs(h as FileSystemDirectoryHandle, prefix + h.name + '/', depth + 1, out);
   }
   return out;
 }
@@ -76,12 +88,47 @@ export async function assetUrl(source: Source, rel: string): Promise<string | un
   return f && URL.createObjectURL(f);
 }
 
+/** Writes a text file under dir (creating folders), asking for write access if needed. */
+export async function writeIn(dir: FileSystemDirectoryHandle, rel: string, text: string): Promise<void> {
+  const parts = rel.split('/').filter(p => p && p !== '.');
+  if (!parts.length || parts.includes('..')) throw new Error(rel + ': outside the opened folder');
+  const h = dir as FileSystemDirectoryHandle & { requestPermission?: (o: { mode: string }) => Promise<string> };
+  if (h.requestPermission && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('no write access to ' + dir.name);
+  let d = dir;
+  for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+  const out = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+  await out.write(text);
+  await out.close();
+}
+
+export const serializeLibrary = (lib: Library) => JSON.stringify(lib, null, 2) + '\n';
+
+/** The component library at rel inside dir: undefined if there's no such file; throws if it isn't JSON. */
+export async function loadLibrary(dir: FileSystemDirectoryHandle, rel: string): Promise<unknown> {
+  const f = await fileIn(dir, rel);
+  return f ? JSON.parse(await f.text()) : undefined;
+}
+
+/** Which of the given skin files (paths inside dir) place a widget of class cls. */
+export async function skinsUsing(dir: FileSystemDirectoryHandle, names: string[], cls: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const n of names) {
+    const f = await fileIn(dir, n);
+    if (!f) continue;
+    try {
+      const s = JSON.parse(await f.text()) as Skin;
+      if (s.widgets?.some(w => w.widget === cls)) out.push(n);
+    } catch { /* not a skin we can read: skip */ }
+  }
+  return out;
+}
+
 export async function pickPluginRoot(): Promise<FileSystemDirectoryHandle> {
   return window.showDirectoryPicker({ id: 'plugin-root', mode: 'read' });
 }
 
 /**
- * A file relative to the plugin root (theme fonts). Tries the picked plugin folder, then the skin's own folder (a skin
+ * A file relative to the plugin root (theme fonts, custom component SVGs). Tries the picked plugin folder, then the skin's own folder (a skin
  * kept at the plugin root), then the dev server's /plugin/ route (PLUGIN_DIR, see vite.config.ts).
  */
 export async function pluginFile(source: Source, root: FileSystemDirectoryHandle | null, rel: string): Promise<ArrayBuffer | undefined> {

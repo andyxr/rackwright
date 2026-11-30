@@ -2,6 +2,7 @@
 // bottom first, served at /rack/ by the dev server (see vite.config.ts). Unknown classes still load and save;
 // they're drawn as a placeholder circle.
 import type { Kind } from './types.ts';
+import { configOf, drawLayers, kindsOf, type Library } from './library.ts';
 
 export interface ComponentDef {
   cls: string;
@@ -10,6 +11,8 @@ export interface ComponentDef {
   layers: string[];
   lit?: boolean;             // has a light inside (createLightParamCentered)
   config?: 'param' | 'switch' | 'button' | 'latch';
+  custom?: boolean;          // layers are plugin-root paths, not Rack ComponentLibrary names
+  positions?: number;        // switches: how many positions
 }
 
 const knob = (cls: string, layers = [cls + '_bg', cls]): ComponentDef => ({ cls, kinds: ['param'], group: 'Knobs', layers, config: 'param' });
@@ -31,8 +34,8 @@ export const COMPONENTS: ComponentDef[] = [
   { cls: 'TL1105', kinds: ['param'], group: 'Buttons', layers: ['TL1105_0'], config: 'button' },
   { cls: 'CKD6', kinds: ['param'], group: 'Buttons', layers: ['CKD6_0'], config: 'button' },
   { cls: 'CKSS', kinds: ['param'], group: 'Switches', layers: ['CKSS_0'], config: 'switch' },
-  { cls: 'CKSSThree', kinds: ['param'], group: 'Switches', layers: ['CKSSThree_0'], config: 'switch' },
-  { cls: 'NKK', kinds: ['param'], group: 'Switches', layers: ['NKK_0'], config: 'switch' },
+  { cls: 'CKSSThree', kinds: ['param'], group: 'Switches', layers: ['CKSSThree_0'], config: 'switch', positions: 3 },
+  { cls: 'NKK', kinds: ['param'], group: 'Switches', layers: ['NKK_0'], config: 'switch', positions: 3 },
   { cls: 'PJ301MPort', kinds: ['input', 'output'], group: 'Ports', layers: ['PJ301M'] },
   { cls: 'DarkPJ301MPort', kinds: ['input', 'output'], group: 'Ports', layers: ['PJ301M-dark'] },
   { cls: 'CL1362Port', kinds: ['input', 'output'], group: 'Ports', layers: ['CL1362'] },
@@ -43,6 +46,18 @@ export const COMPONENTS: ComponentDef[] = [
 ];
 
 export const BY_CLASS = new Map(COMPONENTS.map(c => [c.cls, c]));
+
+/** A Rack class, or one of the plugin's custom components. */
+export function componentDef(lib: Library | null | undefined, cls: string): ComponentDef | undefined {
+  const b = BY_CLASS.get(cls);
+  if (b) return b;
+  const c = lib?.components[cls];
+  if (!c) return undefined;
+  return {
+    cls, kinds: kindsOf(c), group: 'Custom', layers: drawLayers(c), lit: c.type === 'button' && !!c.lit, custom: true,
+    config: configOf(c), positions: c.type === 'switch' ? c.frames?.length : undefined,
+  };
+}
 
 // Light diameters in mm (Rack's TinyLight..LargeLight).
 export const LIGHT_MM = { tiny: 1.088, small: 2.176, medium: 3.264, large: 5.179 } as const;

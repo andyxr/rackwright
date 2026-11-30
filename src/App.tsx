@@ -1,6 +1,10 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react';
 import schema from '../schema/skin.schema.json';
-import { makeValidator } from './core/validate.ts';
+import libSchema from '../schema/components.schema.json';
+import { makeLibraryValidator, makeValidator } from './core/validate.ts';
+import { LIBRARY_PATH, emptyLibrary, filesOf, relPath, type Library } from './core/library.ts';
+import { Builder, type BuilderProps } from './editor/Builder.tsx';
+import { renameComponent, renameInLibrary } from './editor/ops.ts';
 import { reducer, initial, onCanvas } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
@@ -11,8 +15,13 @@ import { Problems } from './editor/Problems.tsx';
 import { removeSelected, round3 } from './editor/ops.ts';
 import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
+import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
 
 const validate = makeValidator(schema);
+const validateLibrary = makeLibraryValidator(libSchema);
+
+/** The component library as loaded: path inside the opened folder; data is empty when the file doesn't exist yet. */
+interface LoadedLibrary { path: string; data: Library; errors: string[]; exists: boolean }
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initial);
@@ -36,6 +45,68 @@ export function App() {
     loadFonts(fonts, p => io.pluginFile(source, pluginRoot, p)).then(s => { if (live) setFontStatus(s); });
     return () => { live = false; };
   }, [fontsKey, source, pluginRoot]);
+  // The plugin's component library: skin.componentLibrary, else the default place under the plugin root.
+  const [library, setLibrary] = useState<LoadedLibrary | null>(null);
+  const [libVersion, setLibVersion] = useState(0);
+  const [home, setHome] = useState(false);          // the opened folder is the plugin root (has plugin.json)
+  const [builder, setBuilder] = useState<{ editing?: string } | null>(null);
+  const libRef = skin?.componentLibrary;
+  useEffect(() => {
+    if (source?.kind !== 'folder' || !source.dir) { setLibrary(null); setHome(false); return; }
+    const dir = source.dir;
+    let live = true;
+    (async () => {
+      const isHome = !!(await io.fileIn(dir, 'plugin.json'));
+      const path = libRef ? io.resolveRel(source.name, libRef) : LIBRARY_PATH;
+      let lib: LoadedLibrary;
+      if (path === null) lib = { path: libRef!, data: emptyLibrary(), errors: ['componentLibrary ' + libRef + ' is outside the opened folder'], exists: false };
+      else {
+        try {
+          const raw = await io.loadLibrary(dir, path);
+          if (raw === undefined) lib = { path, data: emptyLibrary(), errors: libRef ? ['componentLibrary: ' + path + ' not found'] : [], exists: false };
+          else {
+            const errors = validateLibrary(raw).map(e => path + ' ' + e);
+            const data = raw as Library;
+            lib = { path, data: data && typeof data.components === 'object' ? data : emptyLibrary(), errors, exists: true };
+          }
+        } catch (e) {
+          lib = { path, data: emptyLibrary(), errors: [path + ': ' + (e as Error).message], exists: true };
+        }
+      }
+      if (live) { setHome(isHome); setLibrary(lib); }
+    })();
+    return () => { live = false; };
+  }, [source, libRef, libVersion]);
+  const lib = library?.data ?? null;  // Custom component layers: SVG paths relative to the plugin root, like fonts.
+  const [layerUrls, setLayerUrls] = useState<LayerUrls>({});
+  const layersKey = JSON.stringify(layerPaths(lib));
+  useEffect(() => {
+    if (!source) return;
+    const paths = JSON.parse(layersKey) as string[];
+    let live = true;
+    const made: string[] = [];
+    setLayerUrls(Object.fromEntries(paths.map(p => [p, undefined])));
+    Promise.all(paths.map(async p => {
+      const buf = await io.pluginFile(source, pluginRoot, p);
+      const u = buf ? URL.createObjectURL(new Blob([buf], { type: 'image/svg+xml' })) : null;
+      if (u) made.push(u);
+      return [p, u] as const;
+    })).then(pairs => { if (live) setLayerUrls(Object.fromEntries(pairs)); else made.forEach(u => URL.revokeObjectURL(u)); });
+    return () => { live = false; made.forEach(u => URL.revokeObjectURL(u)); };
+  }, [layersKey, source, pluginRoot, libVersion]);
+  // SVGs in the plugin folder, suggested as custom component layers.
+  const [svgFiles, setSvgFiles] = useState<string[]>([]);
+  useEffect(() => {
+    const dir = pluginRoot ?? source?.dir;
+    if (!dir) { setSvgFiles([]); return; }
+    let live = true;
+    io.findSvgs(dir).then(f => { if (live) setSvgFiles(f.sort()); }, () => {});
+    return () => { live = false; };
+  }, [pluginRoot, source]);
+  const custom = useMemo(() => ({
+    lib, urls: layerUrls, ref: library && source ? relPath(source.name, library.path) : undefined,
+  }), [lib, layerUrls, library, source]);
+
   const pickPluginRoot = () => run('Plugin folder', async () => {
     const dir = await io.pickPluginRoot();
     setPluginRoot(dir);
@@ -46,7 +117,12 @@ export function App() {
   useEffect(() => { if (groupSelected) setTab('interface'); }, [groupSelected]);
 
   const deferred = useDeferredValue(skin);
-  const result = useMemo(() => (deferred ? validate(deferred) : null), [deferred]);
+  const result = useMemo(() => {
+    if (!deferred) return null;
+    const libOk = library && !library.errors.length;
+    const r = validate(deferred, null, libOk ? library.data : null);
+    return library?.errors.length ? { ...r, errors: [...r.errors, ...library.errors] } : r;
+  }, [deferred, library]);
 
   // Resolve artwork and display previews against wherever the skin came from.
   const refs = useMemo(() => (skin ? [skin.artwork.src, ...skin.widgets.flatMap(w => (w.preview ? [w.preview] : []))] : []), [skin]);
@@ -70,6 +146,48 @@ export function App() {
       if ((e as Error).name !== 'AbortError') setStatus(what + ' failed: ' + (e as Error).message);
     }
   }, []);
+
+  // ---- Component library edits (the builder writes straight to disk: SVGs, then the library file).
+  const saveControl: BuilderProps['onSave'] = async r => {
+    if (!skin || !source?.dir || !library || !home) throw new Error("Open the plugin's root folder (the one with plugin.json) first.");
+    const dir = source.dir;
+    const renamed = !!r.prev && r.prev !== r.name;
+    if (renamed) {
+      const others = await io.skinsUsing(dir, (source.siblings ?? []).filter(n => n !== source.name), r.prev!);
+      if (others.length) throw new Error(r.prev + ' is used by ' + others.join(', ') + ': renaming it would break those skins. Keep the name, or change their widgets first.');
+    }
+    const own = new Set(r.prev && library.data.components[r.prev] ? filesOf(library.data.components[r.prev]) : []);
+    const clobber: string[] = [];
+    for (const f of r.files) if (!own.has(f.path) && await io.fileIn(dir, f.path)) clobber.push(f.path);
+    if (clobber.length && !confirm('These files exist already. Overwrite them?\n\n' + clobber.join('\n'))) throw new Error('Not saved. Pick another class name to write new files.');
+    for (const f of r.files) await io.writeIn(dir, f.path, f.text);
+    let next = renamed ? renameInLibrary(library.data, r.prev!, r.name) : library.data;
+    next = { ...next, components: { ...next.components, [r.name]: r.comp } };
+    await io.writeIn(dir, library.path, io.serializeLibrary(next));
+    setLibrary({ ...library, data: next, exists: true });
+    setLibVersion(v => v + 1);
+    if (renamed) dispatch({ type: 'edit', fn: d => renameComponent(d, r.prev!, r.name) });
+    setBuilder(null);
+    setStatus((r.prev ? 'Saved ' : 'Created ') + r.name + ' (' + r.files.length + ' SVG file' + (r.files.length === 1 ? '' : 's') + ' written, ' + library.path + ' updated). Run gen_skin for its C++.');
+  };
+  const removeControl = (name: string) => run('Remove', async () => {
+    if (!source?.dir || !library) return;
+    const others = await io.skinsUsing(source.dir, (source.siblings ?? []).filter(n => n !== source.name), name);
+    if (others.length) { setStatus(name + ' is still used by ' + others.join(', ')); return; }
+    if (!confirm('Remove ' + name + ' from ' + library.path + '? Its SVG files stay where they are.')) return;
+    const components = { ...library.data.components };
+    delete components[name];
+    const next = { ...library.data, components };
+    await io.writeIn(source.dir, library.path, io.serializeLibrary(next));
+    setLibrary({ ...library, data: next });
+    setStatus('Removed ' + name + ' from ' + library.path);
+  });
+  const readPlugin = useCallback(async (p: string) => {
+    if (!source) return null;
+    const b = await io.pluginFile(source, pluginRoot, p);
+    return b ? new TextDecoder().decode(b) : null;
+  }, [source, pluginRoot]);
+  const canBuild = home && !!library;
 
   const confirmDiscard = () => !dirty || confirm('Discard unsaved changes?');
 
@@ -104,14 +222,14 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select')) return;
+      if (builder || t.closest('input, textarea, select')) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
       else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
       else if (mod && e.key.toLowerCase() === 'd' && skin && onCanvas(sel).length) {
         e.preventDefault();
-        const cs = onCanvas(sel), o = duplicateOffset(skin, cs);
+        const cs = onCanvas(sel), o = duplicateOffset(skin, cs, lib);
         const made = replicate(structuredClone(skin), cs, [o]);
         dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o]); }, sel: made });
       }
@@ -131,7 +249,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, skin, save]);
+  }, [sel, skin, save, builder, lib]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
@@ -165,22 +283,27 @@ export function App() {
         <span className="status">{status}</span>
       </header>
       {skin ? (
-        <>
+        <CustomCtx.Provider value={custom}>
           <aside className="left">
             <div className="tabs">
               {(['components', 'interface'] as const).map(t => (
                 <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>
               ))}
             </div>
-            {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
+            {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} onNewControl={canBuild ? () => setBuilder({}) : null} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
           </aside>
           <main className="stage">
             <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} />
             <Problems result={result} skin={skin} dispatch={dispatch} />
           </main>
           <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts}
-            theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }} />
-        </>
+            theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }}
+            library={{ lib, path: library?.path ?? null, canBuild, openBuilder: name => setBuilder({ editing: name }), remove: removeControl }} />
+          {builder && library && (
+            <Builder lib={library.data} editing={builder.editing} themeColors={skin.theme?.colors ?? {}} svgFiles={svgFiles}
+              readPlugin={readPlugin} onSave={saveControl} onCancel={() => setBuilder(null)} />
+          )}
+        </CustomCtx.Provider>
       ) : <main className="empty">Loading…</main>}
     </div>
   );

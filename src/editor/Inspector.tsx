@@ -1,15 +1,18 @@
 // Properties of the selection; module settings when nothing is selected.
-import { useState, useEffect, type Dispatch, type ReactNode } from 'react';
+import { useContext, useState, useEffect, type Dispatch, type ReactNode } from 'react';
 import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
 import { KINDS } from '../core/check.ts';
-import { COMPONENTS } from '../core/components.ts';
+import { BY_CLASS, COMPONENTS } from '../core/components.ts';
+import { kindsOf, type Library } from '../core/library.ts';
+import { Glyph } from './Glyph.tsx';
+import { CustomCtx } from './custom.ts';
 import { onCanvas, type Action, type SelItem } from './store.ts';
 import { ENTRY_DND } from './Canvas.tsx';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import { RACK_COLORS, resolveColor } from './colors.ts';
 import type { FontStatus } from './fonts.ts';
 import {
-  colorUses, fontUses, renameColor, renameFont, uniqueKey,
+  colorUses, fontUses, renameColor, renameFont, uniqueKey, componentUses,
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
   centre, deleteGroup, entryName, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
   renameGroup, setCount, setNaming,
@@ -67,10 +70,13 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 const num = (s: string) => (s.trim() === '' ? undefined : Number(s));
 const Section = ({ title, children }: { title: string; children: ReactNode }) => <section><h3>{title}</h3>{children}</section>;
 
-export interface ThemeEnv { fontStatus: Record<string, FontStatus>; pluginRoot: string | null; pickPluginRoot: (() => void) | null }
+export interface ThemeEnv {
+  fontStatus: Record<string, FontStatus>;
+  pluginRoot: string | null; pickPluginRoot: (() => void) | null;
+}
 
-export function Inspector({ skin, sel, dispatch, onPreview, theme }: {
-  skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv;
+export function Inspector({ skin, sel, dispatch, onPreview, theme, library }: {
+  skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv; library: LibraryEnv;
 }) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
   const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
@@ -79,6 +85,7 @@ export function Inspector({ skin, sel, dispatch, onPreview, theme }: {
     <aside className="inspector">
       {sel.length === 0 && <ModulePanel skin={skin} edit={edit} />}
       {sel.length === 0 && <ThemeSection skin={skin} edit={edit} env={theme} />}
+      {sel.length === 0 && <CustomSection skin={skin} env={library} />}
       {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
       {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
@@ -120,11 +127,15 @@ function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; e
   // The group editor speaks Actions; inside the widget panel only its edits matter (selection stays on the widget).
   const editDispatch = (a: Action) => { if (a.type === 'edit') edit(a.fn); };
   const set = (fn: (w: Widget) => void) => edit(d => fn(d.widgets[i]));
+  const { lib } = useContext(CustomCtx);
   const isDisplay = w.type === 'display';
   const kind = w.type as Kind;
   const groups = isDisplay ? [] : skin.interface[KINDS[kind]];
   const g = groups.find(g => g.id === w.id);
-  const classes = COMPONENTS.filter(c => isDisplay || c.kinds.includes(kind)).map(c => c.cls);
+  const classes = [
+    ...Object.entries(lib?.components ?? {}).filter(([, c]) => !isDisplay && kindsOf(c).includes(kind)).map(([cls]) => cls),
+    ...COMPONENTS.filter(c => isDisplay || c.kinds.includes(kind)).map(c => c.cls),
+  ];
   return (
     <>
       <Section title={isDisplay ? 'Display' : w.type.charAt(0).toUpperCase() + w.type.slice(1)}>
@@ -342,15 +353,16 @@ export function GroupEditor({ skin, t, i, dispatch, compact, current }: {
 }
 
 /** Offset for a plain duplicate: one selection-width to the right, on the grid. */
-export function duplicateOffset(skin: Skin, sel: ReturnType<typeof onCanvas>): Offset {
-  const b = bounds(skin, sel);
+export function duplicateOffset(skin: Skin, sel: ReturnType<typeof onCanvas>, lib?: Library | null): Offset {
+  const b = bounds(skin, sel, lib);
   const g = skin.editor?.grid ?? 0.5;
   return { dx: b ? Math.ceil((b.x1 - b.x0 + 2) / g) * g : 10, dy: 0 };
 }
 
 function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: ReturnType<typeof onCanvas>; dispatch: D; onPreview: (o: Offset[]) => void }) {
   const g = skin.editor?.grid ?? 0.5;
-  const b = bounds(skin, sel)!;
+  const { lib } = useContext(CustomCtx);
+  const b = bounds(skin, sel, lib)!;
   const step = (v: number) => round3(Math.ceil((v + 2) / g) * g);
   const [cols, setCols] = useState(1);
   const [rows, setRows] = useState(1);
@@ -373,7 +385,7 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
   return (
     <Section title="Duplicate / array">
       <div className="buttons">
-        <button onClick={() => { const o = duplicateOffset(skin, sel); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels); }, sel: simulateNewSel(skin, sel, [o]) }); }}
+        <button onClick={() => { const o = duplicateOffset(skin, sel, lib); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels); }, sel: simulateNewSel(skin, sel, [o]) }); }}
           title="Ctrl+D">Duplicate</button>
       </div>
       <div className="grid2">
@@ -484,12 +496,50 @@ function ThemeSection({ skin, edit, env }: { skin: Skin; edit: (fn: (d: Skin) =>
   );
 }
 
-function KeyInput({ value, onCommit, mono }: { value: string; onCommit: (v: string) => void; mono?: boolean }) {
+function KeyInput({ value, onCommit, mono, list }: { value: string; onCommit: (v: string) => void; mono?: boolean; list?: string }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   return (
-    <input className={mono ? 'mono' : ''} value={v} onChange={e => setV(e.target.value)}
+    <input className={mono ? 'mono' : ''} value={v} list={list} onChange={e => setV(e.target.value)}
       onBlur={() => { if (v !== value) onCommit(v); }}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(value); }} />
+  );
+}
+
+// ---- Custom components: the plugin's component library (SPEC "Custom components"), made in the builder.
+
+export interface LibraryEnv {
+  lib: Library | null;
+  path: string | null;                    // the library file, inside the opened folder
+  canBuild: boolean;                      // the opened folder is the plugin root
+  openBuilder: (name?: string) => void;
+  remove: (name: string) => void;
+}
+
+function CustomSection({ skin, env }: { skin: Skin; env: LibraryEnv }) {
+  const comps = Object.entries(env.lib?.components ?? {});
+  return (
+    <Section title="Custom components">
+      {comps.map(([name, c]) => {
+        const uses = componentUses(skin, name);
+        return (
+          <div key={name} className="custom-row">
+            <svg className="custom-preview" viewBox="-7 -7 14 14"><Glyph cls={name} /></svg>
+            <code title={c.from ? 'Artwork: ' + c.from : undefined}>{name}</code>
+            <small>{c.type}{c.external ? ', own C++' : ''}</small>
+            <span className="uses" title="Widgets using it in this skin">{uses}</span>
+            <button className="mini" disabled={!env.canBuild} onClick={() => env.openBuilder(name)}>Edit</button>
+            <button className="mini" disabled={uses > 0 || !env.canBuild} title={uses ? 'Widgets use it: change their class first' : 'Remove from the library'} onClick={() => env.remove(name)}>x</button>
+          </div>
+        );
+      })}
+      {env.canBuild
+        ? <button className="mini" onClick={() => env.openBuilder()}>+ New control…</button>
+        : <p className="hint">Open your plugin's root folder (the one with plugin.json) to make your own controls.</p>}
+      <p className="hint">
+        Your plugin's own knobs, switches, buttons and jacks, shared by all its modules{env.path ? <> (<code>{env.path}</code>)</> : null}.
+        The plugin's generator writes their C++ classes.
+      </p>
+    </Section>
   );
 }

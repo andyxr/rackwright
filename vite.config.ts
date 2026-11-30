@@ -7,7 +7,7 @@ import path from 'node:path';
 // Override with RACK_DIR=/path/to/Rack2 (the folder containing res/ComponentLibrary).
 const RACK_DIR = process.env.RACK_DIR ?? 'C:/Program Files/VCV/Rack2Free';
 const LIB = path.resolve(RACK_DIR, 'res/ComponentLibrary');
-// Optional: a plugin repo whose files (theme fonts) the editor may read at /plugin/, e.g. PLUGIN_DIR=../ljomi-systems.
+// Optional: a plugin repo whose files (theme fonts, custom component SVGs) the editor may read at /plugin/, e.g. PLUGIN_DIR=../ljomi-systems.
 // In the browser you can instead pick the plugin folder (Theme > Plugin folder).
 const PLUGIN_DIR = process.env.PLUGIN_DIR ? path.resolve(process.env.PLUGIN_DIR) : null;
 
@@ -28,8 +28,9 @@ function rackComponents(): Plugin {
       if (!fs.existsSync(LIB)) server.config.logger.warn('Rack ComponentLibrary not found at ' + LIB + ': components draw as placeholders. Set RACK_DIR.');
       server.middlewares.use('/rack', serveDir(LIB, f => f.endsWith('.svg'), () => 'image/svg+xml'));
       if (PLUGIN_DIR) {
-        const fonts = /\.(ttf|otf|woff2?)$/i;
-        server.middlewares.use('/plugin', serveDir(PLUGIN_DIR, f => fonts.test(f), f => 'font/' + path.extname(f).slice(1).toLowerCase()));
+        const ok = /\.(ttf|otf|woff2?|svg)$/i;
+        const type = (f: string) => (f.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : 'font/' + path.extname(f).slice(1).toLowerCase());
+        server.middlewares.use('/plugin', serveDir(PLUGIN_DIR, f => ok.test(f), type));
       }
     },
   };
