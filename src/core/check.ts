@@ -1,5 +1,7 @@
 // The rules a JSON Schema can't express. Pure: shared by tools/validate.mjs (Node) and the editor (browser).
 import type { Kind, ListKey, Group, Skin } from './types.ts';
+import { checkLibrary, kindsOf, type Library } from './library.ts';
+import { BY_CLASS } from './components.ts';
 
 export const HP_MM = 5.08, PANEL_H = 128.5;
 
@@ -11,15 +13,16 @@ export const FOOT: Record<string, number> = {
 };
 
 /** Footprint diameter (mm) of a Rack class or a custom component; undefined if unknown. */
-export function footprint(skin: Skin | null | undefined, cls: string): number | undefined {
-  return FOOT[cls] ?? skin?.components?.[cls]?.footprint;
+export function footprint(lib: Library | null | undefined, cls: string): number | undefined {
+  return FOOT[cls] ?? lib?.components[cls]?.footprint;
 }
 
 export const KINDS: Record<Kind, ListKey> = { param: 'params', input: 'inputs', output: 'outputs', light: 'lights' };
 
 export interface CheckResult { errors: string[]; warnings: string[] }
 
-export function check(spec: Skin, older?: Skin | null): CheckResult {
+/** lib: the component library spec.componentLibrary points at, when it could be loaded. */
+export function check(spec: Skin, older?: Skin | null, lib?: Library | null): CheckResult {
   const errors: string[] = [], warnings: string[] = [];
   const groups = {} as Record<Kind, Map<string, Group>>;
   for (const [t, k] of Object.entries(KINDS) as [Kind, ListKey][]) {
@@ -60,9 +63,10 @@ export function check(spec: Skin, older?: Skin | null): CheckResult {
     ref(w.type, w.id, w.index, where);
     if (w.light) { ref('light', w.light.id, w.light.index ?? w.index, where + ' light'); colorOk(w.light.color, where); }
     if (w.color) colorOk(w.color, where);
-    const custom = spec.components?.[w.widget];
-    if (custom && !(custom.kinds as string[]).includes(w.type)) warnings.push(where + ': custom component ' + w.widget + ' is not declared for ' + w.type + 's');
-    const d = footprint(spec, w.widget);
+    const custom = lib?.components[w.widget];
+    if (custom && !kindsOf(custom).includes(w.type)) warnings.push(where + ': ' + w.widget + ' is a ' + custom.type + ', not for ' + w.type + 's');
+    if (custom && !spec.componentLibrary) errors.push(where + ': uses ' + w.widget + ' from the component library, but componentLibrary is not set');
+    const d = footprint(lib, w.widget);
     if (!d) {
       warnings.push(where + ': ' + (custom ? 'custom component ' + w.widget + ' has no footprint' : 'unknown component ' + w.widget) + ' (no footprint checks)');
       return;
@@ -80,9 +84,10 @@ export function check(spec: Skin, older?: Skin | null): CheckResult {
       for (let i = 0; i < (g.count || 1); i++)
         if (!placed.has(t + ':' + g.id + '[' + i + ']')) warnings.push(KINDS[t] + '.' + g.id + '[' + i + '] is not on the panel');
 
-  for (const [cls, c] of Object.entries(spec.components || {})) {
-    if (FOOT[cls]) warnings.push('components.' + cls + ': shadows the Rack component of the same name');
-    if (!c.layers.length) warnings.push('components.' + cls + ': no SVG layers');
+  if (lib) {
+    const r = checkLibrary(lib, new Set(BY_CLASS.keys()));
+    errors.push(...r.errors);
+    warnings.push(...r.warnings);
   }
 
   (spec.labels || []).forEach((l, i) => {

@@ -4,6 +4,7 @@ import { KINDS, footprint } from '../core/check.ts';
 import { lightSize } from '../core/components.ts';
 import type { ComponentDef } from '../core/components.ts';
 import type { CanvasSel } from './store.ts';
+import type { Library } from '../core/library.ts';
 
 const BASE: Record<string, string> = { param: 'PARAM', input: 'IN', output: 'OUT', light: 'LIGHT' };
 
@@ -26,7 +27,9 @@ export function labelTarget(l: Label): string | null {
 }
 
 // Appends a new interface group (never reorders: see SPEC "Interface") and places one widget for it.
-export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: number): number {
+/** libRef: the component library path relative to the skin, recorded when a custom component is first used. */
+export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: number, libRef?: string): number {
+  if (def.custom && libRef && !d.componentLibrary) d.componentLibrary = libRef;
   const base = kind === 'param' ? (def.config === 'param' ? 'KNOB' : def.config === 'switch' ? 'SWITCH' : 'BUTTON') : BASE[kind];
   const id = uniqueId(d, base);
   const group: Group = { id, name: id.charAt(0) + id.slice(1).toLowerCase().replace(/_/g, ' ') };
@@ -34,7 +37,7 @@ export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: 
     group.config =
       def.config === 'button' ? { type: 'button' } :
       def.config === 'latch' ? { type: 'switch', min: 0, max: 1, default: 0, labels: ['Off', 'On'] } :
-      def.config === 'switch' ? { type: 'switch', min: 0, max: def.cls === 'CKSSThree' ? 2 : 1, default: 0 } :
+      def.config === 'switch' ? { type: 'switch', min: 0, max: (def.positions ?? 2) - 1, default: 0 } :
       { type: 'param', min: 0, max: 1, default: 0.5 };
   }
   d.interface[KINDS[kind]].push(group);
@@ -302,13 +305,13 @@ export function describeReplicate(skin: Skin, sel: CanvasSel[], offsets: Offset[
 }
 
 /** Bounding box (mm) of canvas items: control footprints, display rects, label anchor points. */
-export function bounds(skin: Skin, sel: CanvasSel[]): { x0: number; y0: number; x1: number; y1: number } | null {
+export function bounds(skin: Skin, sel: CanvasSel[], lib?: Library | null): { x0: number; y0: number; x1: number; y1: number } | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of sel) {
     if (s.kind === 'label') { const lb = skin.labels![s.i]; x0 = Math.min(x0, lb.x); x1 = Math.max(x1, lb.x); y0 = Math.min(y0, lb.y); y1 = Math.max(y1, lb.y); continue; }
     const w = skin.widgets[s.i];
     if (w.type === 'display') { x0 = Math.min(x0, w.x); y0 = Math.min(y0, w.y); x1 = Math.max(x1, w.x + (w.w ?? 0)); y1 = Math.max(y1, w.y + (w.h ?? 0)); continue; }
-    const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(skin, w.widget) ?? 6) / 2;
+    const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2;
     x0 = Math.min(x0, w.x - r); x1 = Math.max(x1, w.x + r); y0 = Math.min(y0, w.y - r); y1 = Math.max(y1, w.y + r);
   }
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
@@ -355,10 +358,14 @@ export function componentUses(skin: Skin, cls: string): number {
   return skin.widgets.filter(w => w.widget === cls).length;
 }
 
-/** Renames a custom component (keeping key order) and every widget using it. */
+/** Points every widget using custom component `from` at `to` (after a rename in the library). */
 export function renameComponent(d: Skin, from: string, to: string) {
-  d.components = Object.fromEntries(Object.entries(d.components ?? {}).map(([k, v]) => [k === from ? to : k, v]));
   for (const w of d.widgets) if (w.widget === from) w.widget = to;
+}
+
+/** Renames a library entry, keeping key order. */
+export function renameInLibrary(lib: Library, from: string, to: string): Library {
+  return { ...lib, components: Object.fromEntries(Object.entries(lib.components).map(([k, v]) => [k === from ? to : k, v])) };
 }
 
 export function uniqueKey(obj: Record<string, unknown> | undefined, base: string): string {

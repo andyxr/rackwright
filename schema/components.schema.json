@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/andyxr/rack-skin-editor/schema/components.schema.json",
+  "title": "Rack plugin component library",
+  "description": "A plugin's own control classes, shared by its skins (each skin's componentLibrary points here). Each entry describes a control as data, so the plugin's generator can write its C++ class. SVG paths are relative to the plugin root.",
+  "type": "object",
+  "required": [
+    "specVersion",
+    "components"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "specVersion": {
+      "const": 1
+    },
+    "components": {
+      "type": "object",
+      "description": "Keyed by C++ class name. Widgets use them by name in `widget`.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/component"
+      }
+    }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "knob",
+            "switch",
+            "button",
+            "port"
+          ],
+          "description": "knob: app::SvgKnob (a param). switch, button: app::SvgSwitch (a param). port: app::SvgPort (inputs and outputs)."
+        },
+        "svg": {
+          "type": "string",
+          "minLength": 1,
+          "description": "knob: the rotating part; port: the jack. Sets the widget size."
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "switch: one SVG per position (2 or more); button: released then pressed (1 or 2). The first sets the widget size."
+        },
+        "below": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Static layers under the moving part, bottom first, centred on it."
+        },
+        "above": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Static layers over the moving part, bottom first, centred on it."
+        },
+        "footprint": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Diameter (mm) for overlap and edge checks."
+        },
+        "minAngle": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360,
+          "description": "knob: degrees from 12 o'clock at the minimum, negative is anticlockwise. Default -150."
+        },
+        "maxAngle": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360,
+          "description": "knob: degrees at the maximum. Default 150."
+        },
+        "latch": {
+          "type": "boolean",
+          "description": "button: stays down until pressed again (a latch) instead of springing back."
+        },
+        "lit": {
+          "type": "boolean",
+          "description": "button: holds a light (createLightParamCentered); the class is a template taking the light."
+        },
+        "shadow": {
+          "type": "boolean",
+          "description": "Rack's drop shadow under the control. Default true."
+        },
+        "external": {
+          "type": "boolean",
+          "description": "The plugin writes this class by hand; generators skip it. The SVGs are still used for drawing in the editor."
+        },
+        "from": {
+          "type": "string",
+          "description": "Where the artwork came from, for credits (e.g. \"VCV RoundBlackKnob, CC BY-NC 4.0\")."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "knob",
+                  "port"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "svg"
+            ],
+            "not": {
+              "required": [
+                "frames"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "switch"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "frames"
+            ],
+            "properties": {
+              "frames": {
+                "minItems": 2
+              }
+            },
+            "not": {
+              "required": [
+                "svg"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "button"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "frames"
+            ],
+            "properties": {
+              "frames": {
+                "maxItems": 2
+              }
+            },
+            "not": {
+              "required": [
+                "svg"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "type": {
+                  "const": "knob"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "minAngle"
+                  ]
+                },
+                {
+                  "required": [
+                    "maxAngle"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "type": {
+                  "const": "button"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "latch"
+                  ]
+                },
+                {
+                  "required": [
+                    "lit"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,5 +1,6 @@
 // Files: the bundled example over HTTP, or a folder on disk via the File System Access API (Chrome/Edge).
 import type { Skin } from '../core/types.ts';
+import type { Library } from '../core/library.ts';
 import type { Source } from './store.ts';
 
 export const serialize = (skin: Skin) => JSON.stringify(skin, null, 2) + '\n';
@@ -85,6 +86,41 @@ export async function assetUrl(source: Source, rel: string): Promise<string | un
   const at = resolveRel(source.name, rel);
   const f = at === null ? undefined : await fileIn(source.dir, at);
   return f && URL.createObjectURL(f);
+}
+
+/** Writes a text file under dir (creating folders), asking for write access if needed. */
+export async function writeIn(dir: FileSystemDirectoryHandle, rel: string, text: string): Promise<void> {
+  const parts = rel.split('/').filter(p => p && p !== '.');
+  if (!parts.length || parts.includes('..')) throw new Error(rel + ': outside the opened folder');
+  const h = dir as FileSystemDirectoryHandle & { requestPermission?: (o: { mode: string }) => Promise<string> };
+  if (h.requestPermission && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('no write access to ' + dir.name);
+  let d = dir;
+  for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+  const out = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+  await out.write(text);
+  await out.close();
+}
+
+export const serializeLibrary = (lib: Library) => JSON.stringify(lib, null, 2) + '\n';
+
+/** The component library at rel inside dir: undefined if there's no such file; throws if it isn't JSON. */
+export async function loadLibrary(dir: FileSystemDirectoryHandle, rel: string): Promise<unknown> {
+  const f = await fileIn(dir, rel);
+  return f ? JSON.parse(await f.text()) : undefined;
+}
+
+/** Which of the given skin files (paths inside dir) place a widget of class cls. */
+export async function skinsUsing(dir: FileSystemDirectoryHandle, names: string[], cls: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const n of names) {
+    const f = await fileIn(dir, n);
+    if (!f) continue;
+    try {
+      const s = JSON.parse(await f.text()) as Skin;
+      if (s.widgets?.some(w => w.widget === cls)) out.push(n);
+    } catch { /* not a skin we can read: skip */ }
+  }
+  return out;
 }
 
 export async function pickPluginRoot(): Promise<FileSystemDirectoryHandle> {

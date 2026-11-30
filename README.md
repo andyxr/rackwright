@@ -46,14 +46,27 @@ group's next unplaced index if there is one. If not, an unpublished group grows 
 that's full spins off a new group instead (FX -> FX_1, shared by its param, input and light). The inspector
 lists those changes before you apply them.
 
-**Custom components** (inspector, with nothing selected): your plugin's own component classes (an `SvgPort`,
-`SvgKnob` or `SvgSwitch` subclass you wrote). Give each one its `C++` class name, the kinds it's for, its SVG layers
-(paths relative to the plugin root, bottom first; the plugin's SVGs are suggested) and a footprint, which "from SVG"
-fills in. They then appear at the top of the palette and in the widget Class field, draw at their real size, and get
-the same overlap and edge checks as Rack's components. Like fonts, the SVGs load from the plugin folder (the one you
-opened, the one picked under Plugin folder, or++ `PLUGIN_DIR`++); one that isn't found draws as a placeholder and its dot
-turns amber. Definitions live in the skin file (++`components`++, see SPEC.md), so each module that uses a
-component lists it. Declare the class in the plugin's C++ yourself; gen_skin writes the name as is.
+**Custom components**: your plugin's own knobs, switches, buttons and jacks, made without writing C++. Click
+**+ New control…** (top of the palette, or the inspector's Custom components section with nothing selected) and the
+component builder walks you through it:
+
+1. **Type**: knob, switch, button or jack.
+2. **Artwork**: start from one of Rack's own controls, or use your own SVGs from the plugin (a rotating part plus
+   static layers under and over it, or one picture per switch position). Set its **size** in mm: every layer is
+   scaled together, and the saved SVGs carry the new size.
+3. **Colours**: shift every colour's hue, saturation and lightness, or swap single colours (the module's theme
+   colours are one click away). The preview updates as you go.
+4. **Behaviour**: the knob's angle range, momentary or latching buttons, a light inside, the drop shadow. Drag the
+   knob or click the switch in the preview to try it.
+5. **Name and save**: the C++ class name and footprint. Saving writes the SVGs to `res/components/` and the control
+   to the plugin's component library, `design/components.json`, which every module's skin shares.
+
+New controls appear at the top of the palette and in the widget Class field, draw at their real size and get the
+same overlap and edge checks as Rack's. **Edit** reopens one in the builder; **x** removes it from the library (not
+while widgets use it). The builder needs the plugin's root folder (the one with `plugin.json`) opened, since it
+writes there. Rack's component artwork is (c) VCV under CC BY-NC 4.0: copies carry a credit comment and are fine
+for free plugins; selling a plugin that uses them needs the VCV Library or a licence from VCV. The plugin's
+generator writes each control's C++ class (in ljomi-systems: gen_skin, into `src/common/CustomComponents.hpp`).
 
 **Theme** (inspector, with nothing selected): add, recolour, rename and delete theme colours and fonts. Renaming
 updates every `@name` and font reference, and anything still in use can't be deleted. Colour fields elsewhere
@@ -75,8 +88,8 @@ rack-skin-editor. Here's the whole loop:
    ```
 
     This sets up everything: the skin file, the panel SVG (copied from `tools/templates/panel-<hp>hp.svg` if there is one, else a
-    plain placeholder in the house colours), the `C++` files, a docs page, and the entries in++
-    `plugin.json` ++and the plugin registration. It builds straight away as an empty module. The slug also names the C++
+    plain placeholder in the house colours), the `C++` files, a docs page, and the entries in
+    `plugin.json` ++and the plugin registration. It builds straight away as an empty module. The slug also names the `C++`
     struct, so use only letters, digits and `_` (`TapeDelay`, not `Tape-Delay`). Add `--dry-run` to see what it
     would create without writing anything.
 2. **Draw the panel artwork.** Edit `res/Delay.svg` in your usual tool. Keep text out of it; labels come from the
@@ -85,9 +98,8 @@ rack-skin-editor. Here's the whole loop:
 3. **Lay out the controls in the editor.** In rack-skin-editor, run `npm run dev`, then click **Open folder…** and
 
    pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and
-    buttons, name them, set ranges and add labels, then **Save**. If the panel uses your own jacks or knobs, add them
-    under **Custom components** first (inspector, nothing selected) and write their C++ classes where `plugin.hpp`
-    includes them.
+    buttons, name them, set ranges and add labels, then **Save**. For your own jacks, knobs, switches or buttons, make them
+    with **+ New control…** first (see Custom components above).
 4. **Regenerate the C++ from the skin.** Do this after every save in the editor, from the `ljomi-systems` folder:
    ```
     node tools/gen_skin.mjs design/delay/Delay.skin.json

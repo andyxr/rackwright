@@ -21,17 +21,20 @@ function toMm(v: string | null): number | null {
   }
 }
 
+/** Size (mm) of an SVG document's text, as Rack reads it; null if it has none. */
+export function svgTextSize(text: string): Size | null {
+  const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+  let w = toMm(svg.getAttribute('width')), h = toMm(svg.getAttribute('height'));
+  const vb = svg.getAttribute('viewBox')?.split(/[\s,]+/).map(Number);
+  if ((w == null || h == null) && vb?.length === 4) { w = vb[2] * 25.4 / 75; h = vb[3] * 25.4 / 75; }
+  return w != null && h != null ? { w, h } : null;
+}
+
 async function load(url: string) {
   let size: Size | null = null;
   try {
     const res = await fetch(url);
-    if (res.ok) {
-      const svg = new DOMParser().parseFromString(await res.text(), 'image/svg+xml').documentElement;
-      let w = toMm(svg.getAttribute('width')), h = toMm(svg.getAttribute('height'));
-      const vb = svg.getAttribute('viewBox')?.split(/[\s,]+/).map(Number);
-      if ((w == null || h == null) && vb?.length === 4) { w = vb[2] * 25.4 / 75; h = vb[3] * 25.4 / 75; }
-      if (w != null && h != null) size = { w, h };
-    }
+    if (res.ok) size = svgTextSize(await res.text());
   } catch { /* stays null: drawn as a placeholder */ }
   sizes.set(url, size);
   version++;

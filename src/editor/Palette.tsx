@@ -1,11 +1,13 @@
 // Rack components to drag onto the panel. Dropping one appends a new interface entry (SPEC: append-only).
-import type { Dispatch } from 'react';
+import { useContext, type Dispatch } from 'react';
 import { COMPONENTS, componentDef, type ComponentDef } from '../core/components.ts';
 import type { Kind, Skin } from '../core/types.ts';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import { Glyph } from './Glyph.tsx';
 import { DND_TYPE } from './Canvas.tsx';
 import { addWidget } from './ops.ts';
+import { CustomCtx } from './custom.ts';
+import { kindsOf } from '../core/library.ts';
 import type { Action } from './store.ts';
 
 const SECTIONS: { title: string; kind: Kind; filter: (c: ComponentDef) => boolean }[] = [
@@ -19,10 +21,11 @@ const SECTIONS: { title: string; kind: Kind; filter: (c: ComponentDef) => boolea
 
 const KIND_TAG: Partial<Record<Kind, string>> = { input: 'in', output: 'out' };
 
-export function Palette({ skin, dispatch }: { skin: Skin; dispatch: Dispatch<Action> }) {
+export function Palette({ skin, dispatch, onNewControl }: { skin: Skin; dispatch: Dispatch<Action>; onNewControl: (() => void) | null }) {
+  const { lib, ref } = useContext(CustomCtx);
   const addAtCentre = (def: ComponentDef, kind: Kind) => dispatch({
     type: 'edit',
-    fn: d => { addWidget(d, def, kind, Math.round(skin.module.hp * HP_MM / 2), Math.round(PANEL_H / 2)); },
+    fn: d => { addWidget(d, def, kind, Math.round(skin.module.hp * HP_MM / 2), Math.round(PANEL_H / 2), ref); },
     sel: [{ kind: 'widget', i: skin.widgets.length }],
   });
   const tile = (c: ComponentDef, kind: Kind, name: string) => (
@@ -38,17 +41,17 @@ export function Palette({ skin, dispatch }: { skin: Skin; dispatch: Dispatch<Act
       <span>{name}</span>
     </div>
   );
-  const custom = Object.entries(skin.components ?? {});
+  const custom = Object.entries(lib?.components ?? {});
   return (
     <div className="palette">
       <section>
-        <h3>Custom</h3>
+        <h3>Custom {onNewControl && <button className="mini" onClick={onNewControl} title="Make your own knob, switch, button or jack">+ New control…</button>}</h3>
         {custom.length
           ? <div className="tiles">
-              {custom.flatMap(([cls, c]) => c.kinds.map(k =>
-                tile(componentDef(skin, cls)!, k, cls + (c.kinds.length > 1 && KIND_TAG[k] ? ' ' + KIND_TAG[k] : ''))))}
+              {custom.flatMap(([cls, c]) => kindsOf(c).map(k =>
+                tile(componentDef(lib, cls)!, k, cls + (kindsOf(c).length > 1 && KIND_TAG[k] ? ' ' + KIND_TAG[k] : ''))))}
             </div>
-          : <p className="hint">Your plugin's own components: add them under Custom components in the inspector (click an empty part of the canvas).</p>}
+          : <p className="hint">{onNewControl ? 'Your plugin\'s own controls. Make one with + New control.' : 'Your plugin\'s own controls: open the plugin\'s root folder (with plugin.json) to make them.'}</p>}
       </section>
       {SECTIONS.map(s => (
         <section key={s.title}>

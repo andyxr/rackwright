@@ -8,12 +8,12 @@ import { CustomCtx } from './custom.ts';
 interface Props { cls: string; isLight?: boolean; lightColor?: string; lightMm?: number }
 
 export function Glyph({ cls, isLight, lightColor, lightMm }: Props) {
-  const { skin, urls: custom } = useContext(CustomCtx);
-  const def = componentDef(skin, cls);
+  const { lib, urls: custom } = useContext(CustomCtx);
+  const def = componentDef(lib, cls);
   const all = (def?.layers ?? []).map(l => (def!.custom ? custom[l] : RACK_BASE + l + '.svg'));
   const urls = all.filter((u): u is string => !!u);
   const sizes = useSvgSizes(urls);
-  const foot = footprint(skin, cls);
+  const foot = footprint(lib, cls);
   if (isLight) {
     const d = lightSize(cls);
     return <circle r={d / 2} fill={lightColor ?? '#ed2c24'} stroke="#000" strokeWidth={0.15} />;

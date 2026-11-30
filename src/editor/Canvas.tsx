@@ -1,10 +1,11 @@
 // The panel: artwork, widgets, labels. Pan (drag background / middle button), wheel zoom, drag to move, drop to add.
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent as RPE } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type PointerEvent as RPE } from 'react';
 import type { Skin, Widget, Kind } from '../core/types.ts';
 import { HP_MM, PANEL_H, footprint } from '../core/check.ts';
 import { LIGHT_MM, componentDef, lightSize } from '../core/components.ts';
 import { onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
 import { Glyph } from './Glyph.tsx';
+import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
 import { addWidget, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
@@ -38,6 +39,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
+  const { lib, ref: libRef } = useContext(CustomCtx);
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
@@ -200,13 +202,13 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     if (!raw) return;
     e.preventDefault();
     const { cls, kind } = JSON.parse(raw) as { cls: string; kind: Kind };
-    const def = componentDef(skin, cls);
+    const def = componentDef(lib, cls);
     if (!def) return;
     const p = toMm(e);
     // addWidget appends, so the new widget's index is the current length.
     dispatch({
       type: 'edit',
-      fn: d => { addWidget(d, def, kind, round3(snapV(p.x)), round3(snapV(p.y))); },
+      fn: d => { addWidget(d, def, kind, round3(snapV(p.x)), round3(snapV(p.y)), libRef); },
       sel: [{ kind: 'widget', i: skin.widgets.length }],
     });
   };
@@ -272,6 +274,7 @@ function GridLines({ w, h, grid, scale }: { w: number; h: number; grid: number; 
 function WidgetView({ w, skin, assets, selected, onDown, px }: {
   w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; onDown: (e: RPE) => void; px: number;
 }) {
+  const { lib } = useContext(CustomCtx);
   if (w.type === 'display') {
     const pv = w.preview ? assets[w.preview] : undefined;
     return (
@@ -289,7 +292,7 @@ function WidgetView({ w, skin, assets, selected, onDown, px }: {
   return (
     <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
       <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
-      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : footprint(skin, w.widget) ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
+      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
     </g>
   );
 }
