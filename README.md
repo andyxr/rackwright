@@ -47,12 +47,12 @@ that's full spins off a new group instead (FX -> FX_1, shared by its param, inpu
 lists those changes before you apply them.
 
 **Custom components** (inspector, with nothing selected): your plugin's own component classes (an `SvgPort`,
-`SvgKnob` or `SvgSwitch` subclass you wrote). Give each one its C++ class name, the kinds it's for, its SVG layers
+`SvgKnob` or `SvgSwitch` subclass you wrote). Give each one its `C++` class name, the kinds it's for, its SVG layers
 (paths relative to the plugin root, bottom first; the plugin's SVGs are suggested) and a footprint, which "from SVG"
 fills in. They then appear at the top of the palette and in the widget Class field, draw at their real size, and get
 the same overlap and edge checks as Rack's components. Like fonts, the SVGs load from the plugin folder (the one you
-opened, the one picked under Plugin folder, or `PLUGIN_DIR`); one that isn't found draws as a placeholder and its dot
-turns amber. Definitions live in the skin file (`components`, see [SPEC.md](SPEC.md)), so each module that uses a
+opened, the one picked under Plugin folder, or++ `PLUGIN_DIR`++); one that isn't found draws as a placeholder and its dot
+turns amber. Definitions live in the skin file (++`components`++, see SPEC.md), so each module that uses a
 component lists it. Declare the class in the plugin's C++ yourself; gen_skin writes the name as is.
 
 **Theme** (inspector, with nothing selected): add, recolour, rename and delete theme colours and fonts. Renaming
@@ -69,35 +69,32 @@ and `sh build.sh` commands below are the plugin's own scripts: run them from the
 rack-skin-editor. Here's the whole loop:
 
 1. **Create the module (once).** From the `ljomi-systems` folder:
-
    ```
-   cd ../ljomi-systems
-   node tools/new_module.mjs Delay --hp=10 --desc="Tape delay" --tags=Delay
+    cd ../ljomi-systems
+    node tools/new_module.mjs Delay --hp=10 --desc="Tape delay" --tags=Delay
    ```
 
-   This sets up everything: the skin file, a starter panel SVG, the C++ files, a docs page, and the entries in
-   `plugin.json` and the plugin registration. It builds straight away as an empty module. The slug also names the C++
-   struct, so use only letters, digits and `_` (`TapeDelay`, not `Tape-Delay`). Add `--dry-run` to see what it
-   would create without writing anything.
-
+    This sets up everything: the skin file, the panel SVG (copied from `tools/templates/panel-<hp>hp.svg` if there is one, else a
+    plain placeholder in the house colours), the `C++` files, a docs page, and the entries in++
+    `plugin.json` ++and the plugin registration. It builds straight away as an empty module. The slug also names the C++
+    struct, so use only letters, digits and `_` (`TapeDelay`, not `Tape-Delay`). Add `--dry-run` to see what it
+    would create without writing anything.
 2. **Draw the panel artwork.** Edit `res/Delay.svg` in your usual tool. Keep text out of it; labels come from the
+
    skin. `node tools/check_panel.mjs` lints it.
-
 3. **Lay out the controls in the editor.** In rack-skin-editor, run `npm run dev`, then click **Open folder…** and
+
    pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and
-   buttons, name them, set ranges and add labels, then **Save**. If the panel uses your own jacks or knobs, add them
-   under **Custom components** first (inspector, nothing selected) and write their C++ classes where `plugin.hpp`
-   includes them.
-
+    buttons, name them, set ranges and add labels, then **Save**. If the panel uses your own jacks or knobs, add them
+    under **Custom components** first (inspector, nothing selected) and write their C++ classes where `plugin.hpp`
+    includes them.
 4. **Regenerate the C++ from the skin.** Do this after every save in the editor, from the `ljomi-systems` folder:
-
    ```
-   node tools/gen_skin.mjs design/delay/Delay.skin.json
+    node tools/gen_skin.mjs design/delay/Delay.skin.json
    ```
-
 5. **Write the behaviour.** In `src/delay/Delay.cpp`, write `process()`, plus a small `add<Class>()` method for any
-   screens you added. Everything about the panel is already done for you.
 
+   screens you added. Everything about the panel is already done for you.
 6. **Build and try it:** `sh build.sh devinstall`, then open Rack.
 
 Repeat steps 3–6 as you go. Before the first release, click **Mark interface as published** in the editor, run
@@ -120,7 +117,9 @@ type-checks and builds.
 
 1. Spec + validator. Done.
 2. Editor (scaffolded): load artwork, choose HP, component palette from Rack's ComponentLibrary plus the plugin's own
+
    custom components, drag/snap/align, inspector for interface entries, labels, theme; live validation; save/load skin files.
 3. Plugin-side generator (lives in each plugin repo, since it knows that plugin's conventions). Started:
+
    ljomi-systems `tools/gen_skin.mjs` writes `src/<module>/<Slug>Skin.hpp` (enums, config calls, placement, light
-   classes, theme, labels) and refuses to change anything published.
+    classes, theme, labels) and refuses to change anything published.
