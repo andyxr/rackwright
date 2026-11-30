@@ -12,16 +12,44 @@ export async function loadExample(): Promise<{ skin: Skin; source: Source }> {
 
 export const canUseFolders = () => 'showDirectoryPicker' in window;
 
-export async function pickFolder(): Promise<{ dir: FileSystemDirectoryHandle; names: string[] }> {
-  const dir = await window.showDirectoryPicker({ id: 'skins', mode: 'readwrite' });
-  const names: string[] = [];
-  for await (const h of dir.values()) if (h.kind === 'file' && h.name.endsWith('.skin.json')) names.push(h.name);
-  names.sort();
-  return { dir, names };
+const SKIP = new Set(['node_modules', 'build', 'dist', 'dep']);
+
+/** *.skin.json under a folder (a plugin root keeps them in design/<module>/), as '/'-separated paths. */
+async function findSkins(dir: FileSystemDirectoryHandle, prefix = '', depth = 0, out: string[] = []): Promise<string[]> {
+  for await (const h of dir.values()) {
+    if (h.kind === 'file' && h.name.endsWith('.skin.json')) out.push(prefix + h.name);
+    else if (h.kind === 'directory' && depth < 4 && !SKIP.has(h.name) && !h.name.startsWith('.'))
+      await findSkins(h as FileSystemDirectoryHandle, prefix + h.name + '/', depth + 1, out);
+  }
+  return out;
 }
 
+/** Opens a folder: the plugin root (recommended: fonts and ../ artwork paths resolve inside it) or any folder of skins. */
+export async function pickFolder(): Promise<{ dir: FileSystemDirectoryHandle; names: string[] }> {
+  const dir = await window.showDirectoryPicker({ id: 'skins', mode: 'readwrite' });
+  return { dir, names: (await findSkins(dir)).sort() };
+}
+
+/** Resolves rel against the folder of the file at base (both '/'-separated, inside the root); null if it leaves the root. */
+export function resolveRel(base: string, rel: string): string | null {
+  const parts = base.split('/').slice(0, -1);
+  for (const p of rel.split(/[\\/]/)) {
+    if (!p || p === '.') continue;
+    if (p === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(p);
+  }
+  return parts.join('/');
+}
+
+async function fileHandleAt(dir: FileSystemDirectoryHandle, path: string): Promise<FileSystemFileHandle> {
+  const parts = path.split('/');
+  let d = dir;
+  for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+  return d.getFileHandle(parts[parts.length - 1]);
+}
+
+/** name: the skin's path inside dir, e.g. design/tracker/Tracker.skin.json. */
 export async function loadFromFolder(dir: FileSystemDirectoryHandle, name: string, siblings: string[]) {
-  const file = await dir.getFileHandle(name);
+  const file = await fileHandleAt(dir, name);
   const skin = JSON.parse(await (await file.getFile()).text()) as Skin;
   return { skin, source: { kind: 'folder', name, dir, file, siblings } as Source };
 }
@@ -43,7 +71,8 @@ export async function fileIn(dir: FileSystemDirectoryHandle, rel: string): Promi
 export async function assetUrl(source: Source, rel: string): Promise<string | undefined> {
   if (source.kind === 'example') return new URL(rel, location.origin + '/examples/').href;
   if (!source.dir) return undefined;
-  const f = await fileIn(source.dir, rel);
+  const at = resolveRel(source.name, rel);
+  const f = at === null ? undefined : await fileIn(source.dir, at);
   return f && URL.createObjectURL(f);
 }
 
