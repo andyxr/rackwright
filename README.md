@@ -51,6 +51,41 @@ suggest the theme's `@names` and Rack's stock light colours, with a swatch. Font
 labels preview in the module's type. Their paths are relative to the plugin root, so either pick the plugin
 folder (Theme fonts > Plugin folder) or start the dev server with `PLUGIN_DIR=../your-plugin npm run dev`.
 
+## Workflow: a brand new module (ljomi-systems)
+
+How the editor fits with a plugin that has a skin generator, using ljomi-systems as the example. Here's the whole loop:
+
+1. **Create the module (once)**
+
+   ```
+   node tools/new_module.mjs Delay --hp=10 --desc="Tape delay" --tags=Delay
+   ```
+
+   This sets up everything: the skin file, a starter panel SVG, the C++ files, a docs page, and the entries in
+   `plugin.json` and the plugin registration. It builds straight away as an empty module.
+
+2. **Draw the panel artwork.** Edit `res/Delay.svg` in your usual tool. Keep text out of it; labels come from the
+   skin. `node tools/check_panel.mjs` lints it.
+
+3. **Lay out the controls in the editor.** In rack-skin-editor, run `npm run dev`, then click **Open folder…** and
+   pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and
+   buttons, name them, set ranges and add labels, then **Save**.
+
+4. **Regenerate the C++ from the skin.** Do this after every save in the editor:
+
+   ```
+   node tools/gen_skin.mjs design/delay/Delay.skin.json
+   ```
+
+5. **Write the behaviour.** In `src/delay/Delay.cpp`, write `process()`, plus a small `add<Class>()` method for any
+   screens you added. Everything about the panel is already done for you.
+
+6. **Build and try it:** `sh build.sh devinstall`, then open Rack.
+
+Repeat steps 3–6 as you go. Before the first release, click **Mark interface as published** in the editor, run
+`gen_skin` again, and bump the version in `plugin.json`. From then on, the controls that shipped are locked; you can
+still add new ones.
+
 ## Layout
 
 - `SPEC.md`: the skin file format.
