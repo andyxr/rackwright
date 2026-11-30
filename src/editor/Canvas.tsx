@@ -6,7 +6,8 @@ import { BY_CLASS, LIGHT_MM, lightSize } from '../core/components.ts';
 import { onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
 import { Glyph } from './Glyph.tsx';
 import { resolveColor } from './colors.ts';
-import { addWidget, labelTarget, placeEntry, round3, widgetKey } from './ops.ts';
+import { addWidget, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import type { Label } from '../core/types.ts';
 
 export interface Show { grid: boolean; labels: boolean; artwork: boolean }
 interface View { tx: number; ty: number; s: number }
@@ -21,13 +22,15 @@ interface Props {
   assets: Record<string, string | undefined>;
   show: Show;
   fitKey: number;
+  /** Translucent copies of the selection at these offsets (array preview). */
+  ghosts?: Offset[];
 }
 
 export const DND_TYPE = 'application/x-rack-component';
 /** An interface element dragged from the inspector: { t, id, index }. */
 export const ENTRY_DND = 'application/x-skin-entry';
 
-export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
+export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
@@ -180,19 +183,9 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey }: Props) {
             <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} onDown={startItem('widget', i)} px={1 / view.s} />
           ))}
           {show.labels && (skin.labels ?? []).map((l, i) => (
-            <text
-              key={i}
-              className={'label' + (isSel('label', i) ? ' sel' : '')}
-              x={l.x} y={l.y}
-              fontSize={l.size ?? 3}
-              letterSpacing={l.letterSpacing}
-              textAnchor={l.align === 'left' ? 'start' : l.align === 'right' ? 'end' : 'middle'}
-              dominantBaseline="central"
-              fontFamily={l.font === 'display' ? 'var(--font-display)' : 'var(--font-text)'}
-              fill={resolveColor(l.color, skin, '#ffffff')}
-              onPointerDown={startItem('label', i)}
-            >{l.text}</text>
+            <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} onDown={startItem('label', i)} />
           ))}
+          {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
       </svg>
     </div>
@@ -220,6 +213,45 @@ function WidgetView({ w, skin, assets, selected, onDown, px }: {
     <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
       <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
       {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : FOOT[w.widget] ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
+    </g>
+  );
+}
+
+function LabelView({ l, skin, selected, onDown }: { l: Label; skin: Skin; selected: boolean; onDown?: (e: RPE) => void }) {
+  return (
+    <text
+      className={'label' + (selected ? ' sel' : '')}
+      x={l.x} y={l.y}
+      fontSize={l.size ?? 3}
+      letterSpacing={l.letterSpacing}
+      textAnchor={l.align === 'left' ? 'start' : l.align === 'right' ? 'end' : 'middle'}
+      dominantBaseline="central"
+      fontFamily={l.font === 'display' ? 'var(--font-display)' : 'var(--font-text)'}
+      fill={resolveColor(l.color, skin, '#ffffff')}
+      onPointerDown={onDown}
+    >{l.text}</text>
+  );
+}
+
+// The selection (plus labels tied to it) drawn at each offset.
+function Ghosts({ skin, sel, ghosts, assets, px }: { skin: Skin; sel: CanvasSel[]; ghosts: Offset[]; assets: Record<string, string | undefined>; px: number }) {
+  const ws = sel.filter(s => s.kind === 'widget').map(s => skin.widgets[s.i]);
+  const keys = new Set(ws.map(widgetKey));
+  const ls = (skin.labels ?? []).filter((l, i) => sel.some(s => s.kind === 'label' && s.i === i) || keys.has(labelTarget(l) ?? ''));
+  const noop = () => {};
+  const one = (
+    <>
+      {ws.map((w, k) => <WidgetView key={'w' + k} w={w} skin={skin} assets={assets} selected={false} onDown={noop} px={px} />)}
+      {ls.map((l, k) => <LabelView key={'l' + k} l={l} skin={skin} selected={false} />)}
+    </>
+  );
+  return (
+    <g opacity={0.45} pointerEvents="none">
+      {ghosts.map((o, k) => (
+        <g key={k} transform={`translate(${o.dx} ${o.dy})`}>
+          {one}
+        </g>
+      ))}
     </g>
   );
 }

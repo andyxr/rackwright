@@ -51,6 +51,10 @@ button.danger:hover:not(:disabled) { border-color: var(--error); color: var(--er
 .field.lines { align-items: start; }
 textarea { font: inherit; color: inherit; background: #0f1217; border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; resize: vertical; min-width: 0; }
 .hint.error { color: var(--error); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+.grid2 .field { grid-template-columns: 62px 1fr; }
+ul.summary { margin: 6px 0; padding-left: 16px; font-size: 12px; color: var(--dim); }
+ul.summary li.warn { color: var(--warn); }
 .palette h3, .inspector h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 10px 2px 6px; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .tile { display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border: 1px solid transparent; border-radius: 4px; cursor: grab; user-select: none; }
