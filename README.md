@@ -13,6 +13,9 @@ npm install
 npm run dev        # http://localhost:5173, opens on the Tracker example
 ```
 
+Open your **plugin's root folder**. The editor finds every `*.skin.json` under it (e.g. `design/tracker/`), and
+the artwork (`../../res/Tracker.svg`) and theme fonts resolve inside it.
+
 Rack's component SVGs are served from your Rack install (default `C:/Program Files/VCV/Rack2Free`; set
 `RACK_DIR` to override), not copied into this repo. Opening and saving folders uses the File System Access
 API, so use Chrome or Edge.
@@ -65,4 +68,6 @@ type-checks and builds.
 1. Spec + validator. Done.
 2. Editor (scaffolded): load artwork, choose HP, component palette from Rack's ComponentLibrary, drag/snap/align,
    inspector for interface entries, labels, theme; live validation; save/load skin files.
-3. Plugin-side generator (lives in each plugin repo, since it knows that plugin's conventions).
+3. Plugin-side generator (lives in each plugin repo, since it knows that plugin's conventions). Started:
+   ljomi-systems `tools/gen_skin.mjs` writes `src/<module>/<Slug>Skin.hpp` (enums, config calls, placement, light
+   classes, theme, labels) and refuses to change anything published.

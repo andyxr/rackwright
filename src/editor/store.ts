@@ -11,10 +11,10 @@ export const onCanvas = (sel: SelItem[]) => sel.filter((s): s is CanvasSel => s.
 
 export interface Source {
   kind: 'example' | 'folder';
-  name: string;                          // skin file name
-  dir?: FileSystemDirectoryHandle;       // folder the skin lives in (artwork resolves against it)
+  name: string;                          // skin file: its path inside dir ('/'-separated), or a bare name
+  dir?: FileSystemDirectoryHandle;       // the opened folder, ideally the plugin root (artwork and fonts resolve in it)
   file?: FileSystemFileHandle;
-  siblings?: string[];                   // other *.skin.json in the same folder
+  siblings?: string[];                   // every *.skin.json found under dir
 }
 
 export interface State {
