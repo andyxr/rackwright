@@ -1,7 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react';
 import schema from '../schema/skin.schema.json';
 import { makeValidator } from './core/validate.ts';
-import { reducer, initial } from './editor/store.ts';
+import { reducer, initial, onCanvas } from './editor/store.ts';
+import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
 import { Inspector } from './editor/Inspector.tsx';
@@ -18,6 +19,10 @@ export function App() {
   const [assets, setAssets] = useState<Record<string, string | undefined>>({});
   const [fitKey, setFitKey] = useState(0);
   const [status, setStatus] = useState('');
+  const [tab, setTab] = useState<'components' | 'interface'>('components');
+  // Selecting an interface group (from the inspector or a problem) shows the interface tab.
+  const groupSelected = sel.some(s => s.kind === 'group');
+  useEffect(() => { if (groupSelected) setTab('interface'); }, [groupSelected]);
 
   const deferred = useDeferredValue(skin);
   const result = useMemo(() => (deferred ? validate(deferred) : null), [deferred]);
@@ -87,14 +92,14 @@ export function App() {
         e.preventDefault();
         dispatch({ type: 'select', sel: skin.widgets.map((_, i) => ({ kind: 'widget' as const, i })) });
       }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) dispatch({ type: 'edit', fn: d => removeSelected(d, sel), sel: [] });
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && onCanvas(sel).length) dispatch({ type: 'edit', fn: d => removeSelected(d, onCanvas(sel)), sel: [] });
       else if (e.key === 'Escape') dispatch({ type: 'select', sel: [] });
-      else if (e.key.startsWith('Arrow') && sel.length && skin) {
+      else if (e.key.startsWith('Arrow') && onCanvas(sel).length && skin) {
         e.preventDefault();
         const step = (skin.editor?.grid ?? 0.5) * (e.shiftKey ? 10 : 1);
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-        dispatch({ type: 'edit', fn: d => { for (const s of sel) { const o = s.kind === 'widget' ? d.widgets[s.i] : d.labels![s.i]; o.x = round3(o.x + dx); o.y = round3(o.y + dy); } } });
+        dispatch({ type: 'edit', fn: d => { for (const s of onCanvas(sel)) { const o = s.kind === 'widget' ? d.widgets[s.i] : d.labels![s.i]; o.x = round3(o.x + dx); o.y = round3(o.y + dy); } } });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -134,10 +139,17 @@ export function App() {
       </header>
       {skin ? (
         <>
-          <Palette skin={skin} dispatch={dispatch} />
+          <aside className="left">
+            <div className="tabs">
+              {(['components', 'interface'] as const).map(t => (
+                <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>
+              ))}
+            </div>
+            {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
+          </aside>
           <main className="stage">
             <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} />
-            <Problems result={result} dispatch={dispatch} />
+            <Problems result={result} skin={skin} dispatch={dispatch} />
           </main>
           <Inspector skin={skin} sel={sel} dispatch={dispatch} />
         </>

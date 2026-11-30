@@ -1,7 +1,13 @@
 // Editor state: the skin being edited, undo history and selection. Edits clone, mutate, replace.
-import type { Skin } from '../core/types.ts';
+import type { Kind, Skin } from '../core/types.ts';
+import { KINDS } from '../core/check.ts';
 
-export type SelItem = { kind: 'widget' | 'label'; i: number };
+/** Something on the panel. */
+export type CanvasSel = { kind: 'widget' | 'label'; i: number };
+/** An interface group: interface[KINDS[t]][i]. */
+export type GroupSel = { kind: 'group'; t: Kind; i: number };
+export type SelItem = CanvasSel | GroupSel;
+export const onCanvas = (sel: SelItem[]) => sel.filter((s): s is CanvasSel => s.kind !== 'group');
 
 export interface Source {
   kind: 'example' | 'folder';
@@ -35,8 +41,12 @@ const LIMIT = 200;
 
 export const initial: State = { skin: null, source: null, past: [], future: [], sel: [], dirty: false, loadCount: 0 };
 
-const validSel = (sel: SelItem[], skin: Skin) =>
-  sel.filter(s => s.i < (s.kind === 'widget' ? skin.widgets.length : (skin.labels?.length ?? 0)));
+function validSel(sel: SelItem[], skin: Skin): SelItem[] {
+  return sel.filter(s => {
+    if (s.kind === 'group') return s.i < skin.interface[KINDS[s.t]].length;
+    return s.i < (s.kind === 'widget' ? skin.widgets.length : (skin.labels?.length ?? 0));
+  });
+}
 
 export function reducer(s: State, a: Action): State {
   switch (a.type) {
