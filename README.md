@@ -99,9 +99,18 @@ rack-skin-editor. Here's the whole loop:
     `plugin.json` ++and the plugin registration. It builds straight away as an empty module. The slug also names the `C++`
     struct, so use only letters, digits and `_` (`TapeDelay`, not `Tape-Delay`). Add `--dry-run` to see what it
     would create without writing anything.
-2. **Draw the panel artwork.** Edit `res/Delay.svg` in your usual tool. Keep text out of it; labels come from the
+2. **Draw the panel artwork.** Edit `res/Delay.svg`, the module's own copy of the template, in your usual tool. Leave
+   `tools/templates/<hp>hp.svg` alone: it's the starting point for every future module of that width, so keep it to
+   what they all share (background, border, logo). Changing a template doesn't affect modules already created.
 
-   skin. `node tools/check_panel.mjs` lints it.
+   You don't have to finish the artwork before laying out the controls. The skin only points at the SVG, and neither
+   tool writes the other's file, so go back and forth. It works best to block out the background and main zones
+   first, place the controls (step 3), then add section panels, dividers and other flourishes around where they
+   ended up. The editor reads the SVG when it loads the skin, so reopen the skin to see your changes. Both use
+   millimetres from the top left, so the inspector's coordinates carry straight over to the SVG.
+
+   Keep text out of the SVG (labels come from the skin), and don't draw the controls themselves, only what sits
+   behind them. `node tools/check_panel.mjs` lints it.
 3. **Lay out the controls in the editor.** In rack-skin-editor, run `npm run dev`, then click **Open folder…** and
 
    pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and
