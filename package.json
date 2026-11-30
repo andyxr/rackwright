@@ -1,0 +1,13 @@
+{
+  "name": "rack-skin-editor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Drag-and-drop skin editor for VCV Rack modules: artwork first, then controls; exports a spec that plugin repos turn into code.",
+  "scripts": {
+    "validate": "node tools/validate.mjs examples/Tracker.skin.json"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0"
+  }
+}
