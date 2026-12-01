@@ -106,8 +106,10 @@ rack-skin-editor. Here's the whole loop:
    You don't have to finish the artwork before laying out the controls. The skin only points at the SVG, and neither
    tool writes the other's file, so go back and forth. It works best to block out the background and main zones
    first, place the controls (step 3), then add section panels, dividers and other flourishes around where they
-   ended up. The editor reads the SVG when it loads the skin, so reopen the skin to see your changes. Both use
-   millimetres from the top left, so the inspector's coordinates carry straight over to the SVG.
+   ended up. The editor reads the SVG when it loads the skin, so reopen the skin to see your changes. Both measure in
+   millimetres from the top left, so the inspector's coordinates carry straight over to the SVG (as long as its
+   viewBox is in mm; see [Lining up artwork with the controls](#lining-up-artwork-with-the-controls)). If you saved
+   from SVG-Edit, run `node tools/check_panel.mjs --fix res/Delay.svg` afterwards.
 
    Keep text out of the SVG (labels come from the skin), and don't draw the controls themselves, only what sits
    behind them. `node tools/check_panel.mjs` lints it.
@@ -128,6 +130,65 @@ rack-skin-editor. Here's the whole loop:
 Repeat steps 3–6 as you go. Before the first release, click **Mark interface as published** in the editor, run
 `gen_skin` again, and bump the version in `plugin.json`. From then on, the controls that shipped are locked; you can
 still add new ones.
+
+## Lining up artwork with the controls
+
+The panel artwork and the skin share one coordinate system: **millimetres from the panel's top left**. A panel is
+`hp x 5.08` mm wide and 128.5 mm tall. Whatever X and Y the inspector shows, you can type the same numbers into your
+SVG editor, and a box drawn there lines up with the control. That only holds when the SVG itself counts in mm.
+
+**The SVG's viewBox must be in mm.** The root `<svg>` of a 10 HP panel should read
+
+```
+<svg width="50.8mm" height="128.5mm" viewBox="0 0 50.8 128.5">
+```
+
+`width`/`height` give the physical size, and the viewBox says one unit inside the drawing is 1 mm. The editor
+stretches the artwork over the panel whatever its viewBox, so a panel drawn in other units still *looks* right here.
+But its coordinates don't match. For example, `viewBox="0 0 150 379.43"` is Rack pixels: 15 per HP, 2.953 per mm. With
+that viewBox, a box at x = 20 in the SVG editor sits at 6.77 mm, not 20. ljomi-systems' panel templates and
+`new_module`'s plain panel are in mm, and `node tools/check_panel.mjs` warns about any panel whose viewBox isn't.
+
+**Where a control sits.** The inspector's X/Y is a control's **centre** (knobs, jacks, buttons, switches, lights,
+the same as Rack's `create*Centered`). For a display it's the **top-left corner**, with W and H its size. So the box behind
+a control is centred on its X/Y, and a box behind a display starts at its X/Y.
+
+**Worked example.** Three jacks in a row at Y = 100, X = 10, 20 and 30, with a recessed panel behind them that leaves
+6 mm around each jack's centre:
+
+| | x | y | width | height |
+|---|---|---|---|---|
+| jacks (inspector X/Y) | 10, 20, 30 | 100 | | |
+| panel rect (SVG editor) | 10 - 6 = **4** | 100 - 6 = **94** | 30 - 10 + 12 = **32** | **12** |
+
+A section panel around a knob at (15, 40) that should be 20 mm square: x = 15 - 10 = **5**, y = 40 - 10 = **30**,
+width = height = **20**.
+
+**A working order that keeps them in line:**
+
+1. Pick round numbers for the zones and rows first, e.g. jacks at Y = 100 and 112, columns every 10 mm. Multiples of the
+   editor's grid (0.5 mm by default, set in the inspector with nothing selected) snap exactly.
+2. Place the controls in the editor (they snap to the grid), or draw the boxes first and snap controls to their centres.
+3. Read each control's X/Y off the inspector and type the box's x/y/width/height into the SVG editor's fields rather than
+   dragging by eye.
+4. Reopen the skin in the editor to check, with the grid on. Rack draws the same way.
+
+**SVG-Edit**
+
+- **Editor Preferences > Units & Rulers > Base Unit: keep it at `px`.** With an mm viewBox, SVG-Edit's "px" are the
+  drawing's own units, i.e. mm, and the x/y/width/height fields show the same numbers as the inspector. Don't pick `mm`:
+  SVG-Edit converts with 96 px per inch, so its mm readout would be off by 1.28x.
+- **Grid: Snapping on, Snapping Step-Size 0.5** (or whatever the skin's grid is), and turn the grid on from the toolbar.
+- **Stroke width:** new shapes start with a 5-unit stroke, which is 5 mm here. Set it to something like 0.3.
+- **After every save, run `node tools/check_panel.mjs --fix res/<Module>.svg`** in the plugin. SVG-Edit saves the root as
+  `width="50.8" height="128.5"` with no units and no viewBox. Rack reads that as pixels and draws the panel a third of its
+  width. `--fix` puts back `width="50.8mm" height="128.5mm" viewBox="0 0 50.8 128.5"`. Without `--fix`, check_panel
+  reports this as an error. This editor won't show the problem, because it stretches the artwork to fit.
+- SVG-Edit rounds coordinates to 0.01 mm when it saves. That's fine for panels.
+
+**Inkscape**: Document Properties: display units mm, and scale 1 user unit per mm (it keeps the viewBox in mm, so
+nothing needs fixing). Use the X/Y/W/H toolbar fields. Inkscape measures W/H including the stroke by default (visual bounding
+box), so either set Preferences > Tools > Bounding box to *Geometric*, or allow for the stroke.
 
 ## Layout
 
