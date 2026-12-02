@@ -88,6 +88,9 @@ How the editor fits with a plugin that has a skin generator, using ljomi-systems
 and `sh build.sh` commands below are the plugin's own scripts: run them from the `ljomi-systems` folder, not from
 rack-skin-editor. Here's the whole loop:
 
+> An illustrated version of this workflow and the next section, with screenshots and diagrams of how to line up
+> the panel artwork with the controls: [docs/new-module-guide.html](docs/new-module-guide.html) (open it in a browser).
+
 1. **Create the module (once).** From the `ljomi-systems` folder:
    ```
     cd ../ljomi-systems
