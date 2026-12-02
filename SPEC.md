@@ -2,7 +2,7 @@
 
 A skin file (`<Slug>.skin.json`) describes one VCV Rack module: its artwork, its theme, its interface (the
 params, inputs, outputs and lights Rack saves in patches) and where every control sits on the panel. The editor
-reads and writes it; the plugin repo turns it into C++. It is the only thing the two share.
+reads and writes it; the plugin repo turns it into `C++`. It is the only thing the two share.
 
 - Schema: [`schema/skin.schema.json`](schema/skin.schema.json) (JSON Schema 2020-12).
 - Checks a schema can't express: `node tools/validate.mjs <file> [--against=<older file>]`.
@@ -35,7 +35,7 @@ reads and writes it; the plugin repo turns it into C++. It is the only thing the
 
 ## Interface: the part that must never break
 
-`interface.params`, `inputs`, `outputs` and `lights` are ordered lists. Their order **is** the C++ enum
+`interface.params`, `inputs`, `outputs` and `lights` are ordered lists. Their order **is** the `C++` enum
 order, and Rack saves patches by enum index. Each entry is a group:
 
 ```json
@@ -81,7 +81,7 @@ that breaks it, and the editor should grey out deleting a frozen entry.
   widget's. A custom `color` makes the generator emit a light class for it.
 - `rotation` and `note` are optional; `note` is for you, not the generator.
 
-**Displays** are screens the module draws in code (`type: "display"`): `x`, `y`, `w`, `h`, `widget` = the C++
+**Displays** are screens the module draws in code (`type: "display"`): `x`, `y`, `w`, `h`, `widget` = the `C++`
 class the module defines, `id` (+ `index`) to name it, `interactive` if it takes clicks, and `preview`, an
 image the editor shows in its place while designing. They are opaque: artwork under them is hidden.
 
@@ -105,8 +105,8 @@ rack-skin-editor's component builder writes this file; you rarely need to edit i
 }
 ```
 
-Keyed by C++ class name; widgets use them by that name in `widget`. Each entry describes the control as data, so the
-plugin's generator writes the C++ class (an `app::SvgKnob`, `app::SvgSwitch` or `app::SvgPort` subclass):
+Keyed by `C++` class name; widgets use them by that name in `widget`. Each entry describes the control as data, so the
+plugin's generator writes the `C++` class (an `app::SvgKnob`, `app::SvgSwitch` or `app::SvgPort` subclass):
 
 - `type`: `knob` (a param), `switch` (a param with one position per frame), `button` (a param), `port` (inputs
   and outputs). It decides which widget types may use it and what a new widget configures.

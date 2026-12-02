@@ -204,14 +204,3 @@ box), so either set Preferences > Tools > Bounding box to *Geometric*, or allow 
 
 `npm run validate` checks the example, `npm test` runs the unit tests (Node's test runner), and `npm run build`
 type-checks and builds.
-
-## Plan
-
-1. Spec + validator. Done.
-2. Editor (scaffolded): load artwork, choose HP, component palette from Rack's ComponentLibrary plus the plugin's own
-
-   custom components, drag/snap/align, inspector for interface entries, labels, theme; live validation; save/load skin files.
-3. Plugin-side generator (lives in each plugin repo, since it knows that plugin's conventions). Started:
-
-   ljomi-systems `tools/gen_skin.mjs` writes `src/<module>/<Slug>Skin.hpp` (enums, config calls, placement, light
-    classes, theme, labels) and refuses to change anything published.
