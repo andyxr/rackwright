@@ -56,7 +56,9 @@ one thing. Clicking any member then selects the whole group, so it drags, nudges
 Groups don't nest: grouping items that are already grouped moves them into the new group. Duplicating a group gives
 the copies a group of their own. Left, Centre, Right, Top, Middle and Bottom line up each group's or loose item's
 edges with the edge of the whole selection. Controls count by their footprint, displays by their box and labels by
-their drawn text. With a single group or item selected, they align it to the panel instead, so Centre puts it in
+their drawn text. Tick **Align to first selected** to align to one item instead: the first one you selected (outlined in
+orange) stays put and the others line up with it. Click another selected item, without dragging, to make it the first.
+With a single group or item selected, they align it to the panel instead, so Centre puts it in
 the middle of the panel. Distribute X/Y spaces three or more of them evenly. Groups are saved in the skin's
 `editor` block, which generators ignore.
 
@@ -173,6 +175,24 @@ stretches the artwork over the panel whatever its viewBox, so a panel drawn in o
 But its coordinates don't match. For example, `viewBox="0 0 150 379.43"` is Rack pixels: 15 per HP, 2.953 per mm. With
 that viewBox, a box at x = 20 in the SVG editor sits at 6.77 mm, not 20. ljomi-systems' panel templates and
 `new_module`'s plain panel are in mm, and `node tools/check_panel.mjs` warns about any panel whose viewBox isn't.
+
+**Export SVG… (toolbar): line the artwork up by eye instead of by numbers.** It saves `<slug>-layout.svg`, the
+panel's size with its viewBox in mm, so it shares the artwork's coordinates. In it, each in its own layer (Inkscape and
+SVG-Edit both list them):
+
+- **Controls**: every knob, jack, button, light and display at its real size, drawn from the same SVGs Rack uses.
+- **Footprints and centres**: a ring for each control's footprint and a cross at its centre; display outlines.
+- **Guides**: dashed lines across the whole panel through every control centre and display edge. Hover one (or look
+  in the objects list) for its `x = …` / `y = …`.
+- **Labels**: the skin's text (shown in your editor's fonts unless the theme fonts are installed).
+- **Panel artwork** (off by default): your artwork as a locked bottom layer, to check the export on its own.
+
+To use it, open your panel SVG and the export side by side. In the export, select everything in the layers you want
+(Edit > Select All in All Layers in Inkscape), copy, switch to your panel, add a new layer on top and **paste in place**
+(Inkscape: Edit > Paste In Place, Ctrl+Alt+V; SVG-Edit: Edit > Paste in Place). Paste in place keeps the coordinates,
+so everything lands exactly over the controls. Then draw your recesses, boxes and lines against the rings and guides,
+and snap to them (Inkscape snaps to path nodes and lines). **Delete that layer before you save the panel**, so it doesn't
+end up in the module (and the file stays small). Re-export whenever you move controls.
 
 **Where a control sits.** The inspector's X/Y is a control's **centre** (knobs, jacks, buttons, switches, lights,
 the same as Rack's `create*Centered`). For a display it's the **top-left corner**, with W and H its size. So the box behind

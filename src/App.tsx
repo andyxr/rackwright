@@ -5,13 +5,14 @@ import { makeLibraryValidator, makeValidator } from './core/validate.ts';
 import { LIBRARY_PATH, emptyLibrary, filesOf, relPath, type Library } from './core/library.ts';
 import { Builder, type BuilderProps } from './editor/Builder.tsx';
 import { renameComponent, renameInLibrary } from './editor/ops.ts';
-import { reducer, initial, onCanvas, newEntriesPref } from './editor/store.ts';
+import { reducer, initial, onCanvas, newEntriesPref, alignToFirstPref } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
 import { Inspector, duplicateOffset } from './editor/Inspector.tsx';
 import { replicate, type Offset } from './editor/ops.ts';
 import { Problems } from './editor/Problems.tsx';
+import { ExportDialog } from './editor/ExportDialog.tsx';
 import { groupSelection, removeSelected, round3, ungroupSelection } from './editor/ops.ts';
 import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
@@ -50,6 +51,9 @@ export function App() {
   const [libVersion, setLibVersion] = useState(0);
   const [home, setHome] = useState(false);          // the opened folder is the plugin root (has plugin.json)
   const [builder, setBuilder] = useState<{ editing?: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [alignToFirst, setAlignToFirstState] = useState(alignToFirstPref.get);
+  const setAlignToFirst = (v: boolean) => { alignToFirstPref.set(v); setAlignToFirstState(v); };
   const libRef = skin?.componentLibrary;
   useEffect(() => {
     if (source?.kind !== 'folder' || !source.dir) { setLibrary(null); setHome(false); return; }
@@ -222,7 +226,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (builder || t.closest('input, textarea, select')) return;
+      if (builder || exporting || t.closest('input, textarea, select')) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
@@ -255,7 +259,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, skin, save, builder, lib]);
+  }, [sel, skin, save, builder, exporting, lib]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
@@ -278,6 +282,7 @@ export function App() {
         <button onClick={openFolder} disabled={!io.canUseFolders()} title={io.canUseFolders() ? 'Open a folder containing *.skin.json' : 'Needs Chrome or Edge'}>Open folder…</button>
         <button onClick={loadExample}>Example</button>
         <button onClick={save} disabled={!skin}>Save</button>
+        <button onClick={() => setExporting(true)} disabled={!skin} title="Save a millimetre-accurate SVG of the layout, to line up your panel artwork">Export SVG…</button>
         <span className="sep" />
         <button onClick={() => dispatch({ type: 'undo' })} disabled={!state.past.length}>Undo</button>
         <button onClick={() => dispatch({ type: 'redo' })} disabled={!state.future.length}>Redo</button>
@@ -299,12 +304,13 @@ export function App() {
             {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} onNewControl={canBuild ? () => setBuilder({}) : null} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
           </aside>
           <main className="stage">
-            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} />
+            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} />
             <Problems result={result} skin={skin} dispatch={dispatch} />
           </main>
-          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts}
+          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst}
             theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }}
             library={{ lib, path: library?.path ?? null, canBuild, openBuilder: name => setBuilder({ editing: name }), remove: removeControl }} />
+          {exporting && <ExportDialog skin={skin} assets={assets} onClose={() => setExporting(false)} onDone={m => { setExporting(false); setStatus(m); }} />}
           {builder && library && (
             <Builder lib={library.data} editing={builder.editing} themeColors={skin.theme?.colors ?? {}} svgFiles={svgFiles}
               readPlugin={readPlugin} onSave={saveControl} onCancel={() => setBuilder(null)} />

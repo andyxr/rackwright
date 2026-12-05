@@ -481,7 +481,8 @@ export function rekeyWidget(d: Skin, from: string, to: string) {
   if (from !== to) setGroups(d, groupsOf(d).map(g => g.map(r => (r === from ? to : r))));
 }
 
-/** What moves together when aligning: each group's selected members, and each ungrouped item on its own. */
+/** What moves together when aligning: each group's selected members, and each ungrouped item on its own, in selection
+ *  order (so the first unit holds sel[0], the first selected). */
 export function units(skin: Skin, sel: CanvasSel[]): CanvasSel[][] {
   const byGroup = new Map<number, CanvasSel[]>();
   const out: CanvasSel[][] = [];
@@ -513,17 +514,18 @@ export function translate(d: Skin, items: CanvasSel[], dx: number, dy: number, s
 export type Edge = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 
 /**
- * Lines up units (groups and loose items) by their boxes. Two or more align to the edge of them all; a single one
- * aligns to the panel (W x H mm).
+ * Lines up units (groups and loose items) by their boxes. Two or more align to the edge of them all, or with toFirst to
+ * the first selected unit (sel[0]'s), which stays put; a single one aligns to the panel (W x H mm).
  */
-export function alignUnits(d: Skin, sel: CanvasSel[], edge: Edge, panel: { w: number; h: number }, lib?: Library | null, measure?: Measure) {
+export function alignUnits(d: Skin, sel: CanvasSel[], edge: Edge, panel: { w: number; h: number }, lib?: Library | null, measure?: Measure, toFirst = false) {
   const us = units(d, sel);
   const boxes = us.map(u => bounds(d, u, lib, measure)!);
-  const all: Box = us.length === 1 ? { x0: 0, y0: 0, x1: panel.w, y1: panel.h } : {
+  const all: Box = us.length === 1 ? { x0: 0, y0: 0, x1: panel.w, y1: panel.h } : toFirst ? boxes[0] : {
     x0: Math.min(...boxes.map(b => b.x0)), y0: Math.min(...boxes.map(b => b.y0)),
     x1: Math.max(...boxes.map(b => b.x1)), y1: Math.max(...boxes.map(b => b.y1)),
   };
   us.forEach((u, k) => {
+    if (toFirst && k === 0 && us.length > 1) return;
     const b = boxes[k];
     const dx = edge === 'left' ? all.x0 - b.x0 : edge === 'right' ? all.x1 - b.x1
       : edge === 'center' ? (all.x0 + all.x1) / 2 - (b.x0 + b.x1) / 2 : 0;

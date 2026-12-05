@@ -8,14 +8,14 @@ import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
-import { addLabel, addWidget, bounds, expandToGroups, groupIndexOf, groupMembers, groupsOf, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { addLabel, addWidget, bounds, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
 import type { Label } from '../core/types.ts';
 
 export interface Show { grid: boolean; labels: boolean; artwork: boolean }
 interface View { tx: number; ty: number; s: number }
 type Drag =
-  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean }
+  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[] }
   | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean };
 
@@ -30,6 +30,8 @@ interface Props {
   fitKey: number;
   /** Translucent copies of the selection at these offsets (array preview). */
   ghosts?: Offset[];
+  /** Align to first selected is on: outline the first selected unit in its own colour. */
+  keyFirst?: boolean;
 }
 
 export const DND_TYPE = 'application/x-rack-component';
@@ -38,7 +40,7 @@ export const ENTRY_DND = 'application/x-skin-entry';
 /** A new text label dragged from the palette. */
 export const LABEL_DND = 'application/x-skin-label';
 
-export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] }: Props) {
+export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [], keyFirst = false }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
@@ -92,6 +94,13 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
   };
   const snapV = (v: number) => (snap ? Math.round(v / grid) * grid : v);
   const isSel = (kind: CanvasSel['kind'], i: number) => sel.some(s => s.kind === kind && s.i === i);
+  // The unit the others align to: the first selected (its group's selected members).
+  const keyUnit: CanvasSel[] = (() => {
+    if (!keyFirst) return [];
+    const us = units(skin, onCanvas(sel));
+    return us.length > 1 ? us[0] : [];
+  })();
+  const isKey = (kind: CanvasSel['kind'], i: number) => keyUnit.some(s => s.kind === kind && s.i === i);
 
   const startItem = (kind: CanvasSel['kind'], i: number) => (e: RPE) => {
     if (e.button !== 0 || space.current) return; // let the background handler pan
@@ -107,7 +116,8 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
       dispatch({ type: 'select', sel: next });
       return;
     }
-    if (!isSel(kind, i)) next = hit;
+    const wasSel = isSel(kind, i);
+    if (!wasSel) next = hit;
     if (next.length !== sel.length || !isSel(kind, i)) dispatch({ type: 'select', sel: next });
     // Labels tied to a moving widget (label.for) move with it.
     const keys = new Set(next.filter(s => s.kind === 'widget').map(s => widgetKey(skin.widgets[s.i])));
@@ -119,7 +129,8 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     });
     const p = toMm(e);
     const anchor = kind === 'widget' ? skin.widgets[i] : skin.labels![i];
-    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false };
+    // A click (no drag) on an already selected item makes it the first selected, the one others align to.
+    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false, hit: wasSel && cur.length > 1 ? hit : undefined };
     wrap.current!.setPointerCapture(e.pointerId);
     dispatch({ type: 'checkpoint' });
   };
@@ -193,7 +204,14 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
       dispatch({ type: 'select', sel: [...base, ...found.filter(f => !base.some(b => b.kind === f.kind && b.i === f.i))] });
       return;
     }
-    if (d.mode === 'move' && !d.moved) dispatch({ type: 'dropCheckpoint' });
+    if (d.mode === 'move' && !d.moved) {
+      dispatch({ type: 'dropCheckpoint' });
+      if (d.hit) {
+        const cur = onCanvas(sel);
+        const front = cur.filter(s => d.hit!.some(h => h.kind === s.kind && h.i === s.i));
+        if (front.length) dispatch({ type: 'select', sel: [...front, ...cur.filter(s => !front.includes(s))] });
+      }
+    }
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -247,12 +265,12 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
           {show.grid && <GridLines w={W} h={PANEL_H} grid={grid} scale={view.s} />}
           <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} />
           {skin.widgets.map((w, i) => (
-            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} onDown={startItem('widget', i)} px={1 / view.s} />
+            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} onDown={startItem('widget', i)} px={1 / view.s} />
           ))}
           {show.labels && (skin.labels ?? []).map((l, i) => (
-            <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} onDown={startItem('label', i)} />
+            <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} isKey={isKey('label', i)} onDown={startItem('label', i)} />
           ))}
-          <GroupBoxes skin={skin} sel={onCanvas(sel)} />
+          <GroupBoxes skin={skin} sel={onCanvas(sel)} keyUnit={keyUnit} />
           {marquee && <rect className="marquee" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} strokeWidth={1 / view.s} />}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
@@ -262,7 +280,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
 }
 
 // A dashed box around each group with a selected member.
-function GroupBoxes({ skin, sel }: { skin: Skin; sel: CanvasSel[] }) {
+function GroupBoxes({ skin, sel, keyUnit }: { skin: Skin; sel: CanvasSel[]; keyUnit: CanvasSel[] }) {
   const { lib } = useContext(CustomCtx);
   if (!groupsOf(skin).length) return null;
   const touched = [...new Set(sel.map(s => groupIndexOf(skin, s)).filter(gi => gi >= 0))];
@@ -272,7 +290,8 @@ function GroupBoxes({ skin, sel }: { skin: Skin; sel: CanvasSel[] }) {
         const b = bounds(skin, groupMembers(skin, gi), lib, measureLabel);
         if (!b) return null;
         const pad = 1;
-        return <rect key={gi} className="groupbox" x={b.x0 - pad} y={b.y0 - pad} width={b.x1 - b.x0 + 2 * pad} height={b.y1 - b.y0 + 2 * pad} strokeWidth={1.5} />;
+        const key = keyUnit.length > 0 && groupIndexOf(skin, keyUnit[0]) === gi;
+        return <rect key={gi} className={'groupbox' + (key ? ' key' : '')} x={b.x0 - pad} y={b.y0 - pad} width={b.x1 - b.x0 + 2 * pad} height={b.y1 - b.y0 + 2 * pad} strokeWidth={1.5} />;
       })}
     </g>
   );
@@ -303,9 +322,10 @@ function GridLines({ w, h, grid, scale }: { w: number; h: number; grid: number; 
   );
 }
 
-function WidgetView({ w, skin, assets, selected, onDown, px }: {
-  w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; onDown: (e: RPE) => void; px: number;
+function WidgetView({ w, skin, assets, selected, isKey, onDown, px }: {
+  w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; isKey?: boolean; onDown: (e: RPE) => void; px: number;
 }) {
+  const box = 'selbox' + (isKey ? ' key' : '');
   const { lib } = useContext(CustomCtx);
   if (w.type === 'display') {
     const pv = w.preview ? assets[w.preview] : undefined;
@@ -315,7 +335,7 @@ function WidgetView({ w, skin, assets, selected, onDown, px }: {
           ? <image href={pv} x={w.x} y={w.y} width={w.w} height={w.h} preserveAspectRatio="none" />
           : <rect x={w.x} y={w.y} width={w.w} height={w.h} fill="#05080fdd" stroke="#3b5470" strokeWidth={0.2} />}
         {!pv && <text x={w.x + 1} y={w.y + 2.5} fontSize={2} fill="#7f93ad">{w.widget}{w.index !== undefined ? ' ' + w.index : ''}</text>}
-        {selected && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className="selbox" strokeWidth={2 * px} />}
+        {selected && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className={box} strokeWidth={(isKey ? 3 : 2) * px} />}
       </g>
     );
   }
@@ -324,15 +344,15 @@ function WidgetView({ w, skin, assets, selected, onDown, px }: {
   return (
     <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
       <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
-      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2 + 0.5} className="selbox" strokeWidth={2 * px} />}
+      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2 + 0.5} className={box} strokeWidth={(isKey ? 3 : 2) * px} />}
     </g>
   );
 }
 
-function LabelView({ l, skin, selected, onDown }: { l: Label; skin: Skin; selected: boolean; onDown?: (e: RPE) => void }) {
+function LabelView({ l, skin, selected, isKey, onDown }: { l: Label; skin: Skin; selected: boolean; isKey?: boolean; onDown?: (e: RPE) => void }) {
   return (
     <text
-      className={'label' + (selected ? ' sel' : '')}
+      className={'label' + (selected ? ' sel' : '') + (isKey ? ' key' : '')}
       x={l.x} y={l.y}
       fontSize={l.size ?? 3}
       letterSpacing={l.letterSpacing}

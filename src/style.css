@@ -108,7 +108,10 @@ ul.summary li.warn { color: var(--warn); }
 .canvas text.label { cursor: move; user-select: none; }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }
 .canvas .selbox { fill: none; stroke: var(--accent); }
+.canvas .selbox.key { stroke: #ff7a00; }
+.canvas text.label.sel.key { stroke: #ff7a00; }
 .canvas .groupbox { fill: none; stroke: var(--accent); stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; opacity: 0.8; }
+.canvas .groupbox.key { stroke: #ff7a00; opacity: 1; }
 
 .problems { border-top: 1px solid var(--os8-frame); overflow-y: auto; padding: 4px 10px; font-family: var(--font-mono); font-size: 11px; background: #ffffff; box-shadow: var(--os8-well); }
 .problems ul { list-style: none; margin: 4px 0; padding: 0; }
@@ -151,6 +154,14 @@ button.icon { display: inline-flex; align-items: center; justify-content: center
 /* The default button: system blue with the heavy OS 8 ring. */
 button.primary { background: linear-gradient(to bottom, #6f89c9, #2a4ea0); color: #ffffff; text-shadow: none; border: 1px solid #16307a; box-shadow: inset 1px 1px 0 #98a9d4, inset -1px -1px 0 #16307a, 0 0 0 2px var(--os8-platinum), 0 0 0 3px var(--os8-frame); }
 button.primary:active:not(:disabled) { background: linear-gradient(to bottom, #2a4ea0, #1f3d85); }
+.export { width: min(460px, 94vw); background: var(--panel); border: 1px solid var(--os8-frame); border-radius: 4px; box-shadow: var(--os8-bevel), 2px 2px 0 rgba(0, 0, 0, .35); }
+.export > header, .export > footer { display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
+.export > header { border-bottom: 1px solid var(--os8-frame); background: var(--os8-pinstripe); box-shadow: var(--os8-bevel); }
+.export > footer { border-top: 1px solid var(--os8-shade); box-shadow: inset 0 1px 0 var(--os8-light); }
+.export .grow { flex: 1; }
+.export-body { padding: 4px 14px 10px; display: grid; gap: 6px; }
+.export-opt { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
+.export-opt small { display: block; color: var(--dim); font-size: 11px; }
 .builder-body { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
 .builder-step { overflow-y: auto; padding: 4px 16px 12px; }
 .builder-step h2 { font-size: 15px; margin: 12px 0 6px; }

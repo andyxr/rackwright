@@ -84,8 +84,9 @@ export interface ThemeEnv {
   pluginRoot: string | null; pickPluginRoot: (() => void) | null;
 }
 
-export function Inspector({ skin, sel, dispatch, onPreview, theme, library }: {
+export function Inspector({ skin, sel, dispatch, onPreview, theme, library, alignToFirst, setAlignToFirst }: {
   skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv; library: LibraryEnv;
+  alignToFirst: boolean; setAlignToFirst: (v: boolean) => void;
 }) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
   const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
@@ -98,7 +99,7 @@ export function Inspector({ skin, sel, dispatch, onPreview, theme, library }: {
       {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
       {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} dispatch={dispatch} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel key={sel[0].i} skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
-      {canvas.length > 0 && <ArrangePanel skin={skin} sel={canvas} edit={edit} />}
+      {canvas.length > 0 && <ArrangePanel skin={skin} sel={canvas} edit={edit} toFirst={alignToFirst} setToFirst={setAlignToFirst} />}
       {canvas.length > 0 && <ArraySection key={canvas.map(s => s.kind[0] + s.i).join()} skin={skin} sel={canvas} dispatch={dispatch} onPreview={onPreview} />}
     </aside>
   );
@@ -212,12 +213,14 @@ const EDGES: { e: Edge; Icon: LucideIcon; title: string }[] = [
 const ICON = { size: 18, strokeWidth: 1.75 };
 
 // Group / ungroup, then align and distribute. Each group counts as one thing.
-function ArrangePanel({ skin, sel, edit }: { skin: Skin; sel: ReturnType<typeof onCanvas>; edit: (fn: (d: Skin) => void) => void }) {
+function ArrangePanel({ skin, sel, edit, toFirst, setToFirst }: {
+  skin: Skin; sel: ReturnType<typeof onCanvas>; edit: (fn: (d: Skin) => void) => void; toFirst: boolean; setToFirst: (v: boolean) => void;
+}) {
   const { lib } = useContext(CustomCtx);
   const us = units(skin, sel);
   const grouped = sel.some(s => groupIndexOf(skin, s) >= 0);
   const panel = { w: skin.module.hp * HP_MM, h: PANEL_H };
-  const align = (e: Edge) => edit(d => alignUnits(d, sel, e, panel, lib, measureLabel));
+  const align = (e: Edge) => edit(d => alignUnits(d, sel, e, panel, lib, measureLabel, toFirst));
   const distribute = (axis: 'x' | 'y') => edit(d => distributeUnits(d, sel, axis, lib, measureLabel));
   const ng = new Set(sel.map(s => groupIndexOf(skin, s)).filter(g => g >= 0)).size;
   const loose = us.length - ng;
@@ -235,9 +238,17 @@ function ArrangePanel({ skin, sel, edit }: { skin: Skin; sel: ReturnType<typeof 
         <button className="icon" onClick={() => distribute('x')} disabled={us.length < 3} title="Distribute horizontally (even spacing between centres)" aria-label="Distribute horizontally"><AlignHorizontalDistributeCenter {...ICON} /></button>
         <button className="icon" onClick={() => distribute('y')} disabled={us.length < 3} title="Distribute vertically (even spacing between centres)" aria-label="Distribute vertically"><AlignVerticalDistributeCenter {...ICON} /></button>
       </div>
+      {us.length > 1 && (
+        <label className="field"><span>Align to first selected</span>
+          <input type="checkbox" checked={toFirst} onChange={e => setToFirst(e.target.checked)}
+            title="On: the first item you selected (outlined in orange) stays put and the others line up with it. Click another selected item to make it the first." />
+        </label>
+      )}
       <p className="hint">{us.length === 1
         ? 'One ' + (ng ? 'group' : 'item') + ' selected: aligns to the panel.'
-        : 'Aligns to the edges of the whole selection; each group moves as one. Click selects a whole group, alt-click one item in it.'}</p>
+        : toFirst
+          ? 'The first selected (orange) stays put; the others line up with it. Click another selected item to make it the first. Each group moves as one.'
+          : 'Aligns to the edges of the whole selection; each group moves as one. Click selects a whole group, alt-click one item in it.'}</p>
     </Section>
   );
 }
