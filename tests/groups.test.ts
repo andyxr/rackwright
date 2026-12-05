@@ -107,3 +107,15 @@ test('addLabel copies the usual label style and can tie to a widget', () => {
   const j = addLabel(blank(), 1, 2);
   assert.equal(j, 2);
 });
+
+test('align to first selected: the first unit stays, the others line up with it', () => {
+  const d = blank();
+  groupSelection(d, [W(1), W(2)]);       // B (20,30) and C (50,60) as one unit
+  const sel = [W(1), W(2), W(0)];        // the group was selected first
+  alignUnits(d, sel, 'right', { w: 101.6, h: 128.5 }, null, undefined, true);
+  assert.deepEqual([d.widgets[1].x, d.widgets[2].x], [20, 50]);  // key group didn't move
+  assert.equal(d.widgets[0].x, 50);                                 // A's right edge meets C's (same footprint)
+  alignUnits(d, [W(0), W(1), W(2)], 'top', { w: 101.6, h: 128.5 }, null, undefined, true);
+  assert.equal(d.widgets[0].y, 10);                                 // A first now: it stays
+  assert.deepEqual([d.widgets[1].y, d.widgets[2].y], [10, 40]);     // group moved as one
+});

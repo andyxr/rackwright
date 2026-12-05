@@ -13,6 +13,12 @@ export const newEntriesPref = {
   set(v: boolean) { try { localStorage.setItem('rse.newEntries', v ? '1' : '0'); } catch { /* private mode */ } },
 };
 
+/** Arrange: align to the first selected item (true) or to the whole selection (false). Remembered. */
+export const alignToFirstPref = {
+  get(): boolean { try { return localStorage.getItem('rse.alignToFirst') === '1'; } catch { return false; } },
+  set(v: boolean) { try { localStorage.setItem('rse.alignToFirst', v ? '1' : '0'); } catch { /* private mode */ } },
+};
+
 /** Set when the UI adds a label, so the inspector focuses its text field once. */
 export const focusLabelText = { pending: false };
 export const onCanvas = (sel: SelItem[]) => sel.filter((s): s is CanvasSel => s.kind !== 'group');
