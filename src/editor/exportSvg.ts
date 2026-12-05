@@ -8,7 +8,7 @@ import type { Library } from '../core/library.ts';
 import { resolveColor } from './colors.ts';
 
 export interface ExportOptions {
-  artwork: boolean;     // the panel artwork, as a locked reference layer at the bottom
+  artwork: boolean;     // the panel artwork, as an editable bottom layer (an SVG's own shapes, inlined)
   components: boolean;  // the controls' own artwork (Rack's or the plugin's SVGs)
   marks: boolean;       // footprint rings, centre crosshairs, display outlines
   guides: boolean;      // full-length lines through every control centre and display edge
@@ -18,8 +18,16 @@ export const DEFAULT_EXPORT: ExportOptions = { artwork: false, components: true,
 
 /** One drawn layer of a control: an image (data URI) and its size in mm, centred on the control. */
 export interface Picture { href: string; w: number; h: number }
+/** An SVG artwork's own content, to inline so its shapes stay editable. */
+export interface InlineArt {
+  body: string[];       // the root's children, serialized (no namedview or metadata)
+  box: { x: number; y: number; w: number; h: number };  // the root's viewBox (or its width/height): mapped onto the panel
+  attrs: string;        // the root's inherited presentation attributes (fill, style, ...), as ' name="value"...'
+  ids: string[];        // every id in it, so the export's own ids don't collide
+}
 export interface ExportAssets {
-  art?: string;                                  // data URI of the panel artwork
+  artSvg?: InlineArt;                            // the panel artwork when it is an SVG: inlined
+  art?: string;                                  // data URI of the panel artwork (non-SVG artwork, or SVG that didn't parse)
   pictures: Record<string, Picture[] | null>;    // by widget class; null: couldn't load (drawn as a ring only)
 }
 
@@ -27,9 +35,8 @@ const MARK = '#ff2d8a', GUIDE = '#00b7ff', DISPLAY = '#ffb000';
 const n = (v: number) => String(Math.round(v * 1000) / 1000);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function layer(id: string, name: string, body: string[], locked = false): string {
-  return '  <g id="' + id + '" class="layer" inkscape:groupmode="layer" inkscape:label="' + name + '"'
-    + (locked ? ' sodipodi:insensitive="true"' : '') + '>\n    <title>' + name + '</title>\n'
+function layer(id: string, name: string, body: string[]): string {
+  return '  <g id="' + id + '" class="layer" inkscape:groupmode="layer" inkscape:label="' + name + '">\n    <title>' + name + '</title>\n'
     + body.map(l => '    ' + l).join('\n') + (body.length ? '\n' : '') + '  </g>';
 }
 
@@ -57,6 +64,7 @@ export function layoutSvg(skin: Skin, opts: ExportOptions, assets: ExportAssets,
     ids.set(b, k);
     return k === 1 ? b : b + '-' + k;
   };
+  for (const id of assets.artSvg?.ids ?? []) ids.set(id, 1);
   const layers: string[] = [];
   // Each control picture is stored once (in <defs>) and placed with <use>, so a panel of 100 jacks stays small.
   const defs: string[] = [];
@@ -72,7 +80,16 @@ export function layoutSvg(skin: Skin, opts: ExportOptions, assets: ExportAssets,
     return '<use href="#' + id + '" xlink:href="#' + id + '"/>';
   };
 
-  if (opts.artwork && assets.art) layers.push(layer('layer-artwork', 'Artwork (reference)', [img(assets.art, 0, 0, W, H)], true));
+  if (opts.artwork && assets.artSvg) {
+    const a = assets.artSvg;
+    const sx = a.box.w ? W / a.box.w : 1, sy = a.box.h ? H / a.box.h : 1;
+    const t = (sx !== 1 || sy !== 1 ? 'scale(' + n(sx) + (sx === sy ? '' : ' ' + n(sy)) + ')' : '')
+      + (a.box.x || a.box.y ? (sx !== 1 || sy !== 1 ? ' ' : '') + 'translate(' + n(-a.box.x) + ' ' + n(-a.box.y) + ')' : '');
+    const wrap = t || a.attrs;
+    layers.push(layer(uid('layer-artwork'), 'Artwork', wrap
+      ? ['<g' + (t ? ' transform="' + t + '"' : '') + a.attrs + '>', ...a.body.map(l => '  ' + l), '</g>']
+      : a.body));
+  } else if (opts.artwork && assets.art) layers.push(layer(uid('layer-artwork'), 'Artwork', [img(assets.art, 0, 0, W, H)]));
 
   if (opts.components) {
     const body: string[] = [];
@@ -197,13 +214,42 @@ export async function loadExportAssets(skin: Skin, lib: Library | null, customUr
     const f = await fetchBuf(assets[w.preview]!);
     if (f) pictures['preview:' + w.preview] = [{ href: toDataUri(f.buf, isSvg(f.buf, f.type) ? 'image/svg+xml' : f.type), w: w.w ?? 0, h: w.h ?? 0 }];
   }
-  let art: string | undefined;
+  let art: string | undefined, artSvg: InlineArt | undefined;
   const au = assets[skin.artwork.src];
   if (au) {
     const f = await fetchBuf(au);
-    if (f) art = toDataUri(f.buf, isSvg(f.buf, f.type) ? 'image/svg+xml' : f.type);
+    if (f && isSvg(f.buf, f.type)) artSvg = inlineArt(new TextDecoder().decode(f.buf));
+    if (f && !artSvg) art = toDataUri(f.buf, isSvg(f.buf, f.type) ? 'image/svg+xml' : f.type);
   }
-  return { art, pictures };
+  return { art, artSvg, pictures };
+}
+
+// Root attributes that set up the canvas rather than style its content: not carried over.
+const ROOT_ONLY = new Set(['width', 'height', 'viewBox', 'x', 'y', 'version', 'id', 'preserveAspectRatio', 'baseProfile', 'class']);
+
+/** An SVG file's content for inlining, or undefined if it doesn't parse. Uses the browser's DOMParser. */
+export function inlineArt(text: string): InlineArt | undefined {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const root = doc.documentElement;
+  if (root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return undefined;
+  const vb = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+  const box = vb.length === 4 && vb.every(Number.isFinite)
+    ? { x: vb[0], y: vb[1], w: vb[2], h: vb[3] }
+    : { x: 0, y: 0, w: parseFloat(root.getAttribute('width') ?? '') || 0, h: parseFloat(root.getAttribute('height') ?? '') || 0 };
+  const ser = new XMLSerializer();
+  const body: string[] = [];
+  for (const c of Array.from(root.childNodes)) {
+    if (c.nodeType !== 1) continue;
+    const el = c as Element;
+    if (el.localName === 'namedview' || el.localName === 'metadata') continue;
+    // The export's root declares the SVG namespace already.
+    body.push(ser.serializeToString(el).replace(/^(<[^\s>]+) xmlns="http:\/\/www\.w3\.org\/2000\/svg"/, '$1'));
+  }
+  const attrs = Array.from(root.attributes)
+    .filter(a => !ROOT_ONLY.has(a.name) && !a.name.startsWith('xmlns') && !a.name.includes(':'))
+    .map(a => ' ' + a.name + '="' + esc(a.value) + '"').join('');
+  const ids = Array.from(doc.querySelectorAll('[id]')).map(e => e.id);
+  return { body, box, attrs, ids };
 }
 
 /** Saves text through the save dialog where there is one (Chrome, Edge), else as a download. */

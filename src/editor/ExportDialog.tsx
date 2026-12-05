@@ -11,7 +11,7 @@ const OPTIONS: { k: keyof ExportOptions; label: string; hint: string }[] = [
   { k: 'marks', label: 'Footprints and centres', hint: 'A ring for each control\'s footprint, a cross at its centre, display outlines' },
   { k: 'guides', label: 'Guide lines', hint: 'Dashed lines across the panel through every control centre and display edge' },
   { k: 'labels', label: 'Labels', hint: 'The skin\'s text (your editor needs the fonts installed to show them exactly)' },
-  { k: 'artwork', label: 'Panel artwork', hint: 'Your artwork as a locked bottom layer, to check the export on its own' },
+  { k: 'artwork', label: 'Panel artwork', hint: 'Your artwork as the bottom layer, not locked: an SVG is copied in as its own shapes, so you can edit them' },
 ];
 
 function loadPref(): ExportOptions {

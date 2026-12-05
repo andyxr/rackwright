@@ -49,5 +49,21 @@ test('text is escaped and artwork is only included when asked', () => {
   const svg = layoutSvg(s, DEFAULT_EXPORT, { art: 'data:art', pictures: {} });
   assert.ok(svg.includes('A &amp; &lt;B&gt;'));
   assert.ok(!svg.includes('data:art'));
-  assert.ok(layoutSvg(s, { ...DEFAULT_EXPORT, artwork: true }, { art: 'data:art', pictures: {} }).includes('data:art'));
+  const withArt = layoutSvg(s, { ...DEFAULT_EXPORT, artwork: true }, { art: 'data:art', pictures: {} });
+  assert.ok(withArt.includes('data:art'));
+  assert.ok(!withArt.includes('insensitive'), 'no layer is locked');
+});
+
+test('SVG artwork is inlined as editable shapes, mapped onto the panel, without id collisions', () => {
+  const s = tracker();
+  const W = Math.round(s.module.hp * 5.08 * 1000) / 1000;
+  const art = { body: ['<rect id="layer-artwork" width="10" height="10"/>', '<path id="p" d="M0 0H5"/>'], box: { x: 0, y: 0, w: W, h: 128.5 }, attrs: '', ids: ['layer-artwork', 'p'] };
+  const svg = layoutSvg(s, { ...DEFAULT_EXPORT, artwork: true }, { artSvg: art, art: 'data:art', pictures: {} });
+  assert.ok(svg.includes('<rect id="layer-artwork" width="10" height="10"/>'));
+  assert.ok(svg.includes('<g id="layer-artwork-2" class="layer" inkscape:groupmode="layer" inkscape:label="Artwork">'));
+  assert.ok(!svg.includes('data:art') && !svg.includes('transform="scale'), 'inlined, not an image; mm artwork needs no transform');
+  // A px-sized artwork (3x the mm numbers) offset by its viewBox gets scaled and shifted onto the panel.
+  const px = { ...art, box: { x: 5, y: 0, w: W * 3, h: 128.5 * 3 }, attrs: ' fill="#123"' };
+  const svg2 = layoutSvg(s, { ...DEFAULT_EXPORT, artwork: true }, { artSvg: px, pictures: {} });
+  assert.match(svg2, /<g transform="scale\(0\.333\) translate\(-5 0\)" fill="#123">/);
 });
