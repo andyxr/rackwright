@@ -73,3 +73,28 @@ test('a frozen group with free indices still uses them', () => {
   assert.deepEqual(s.interface.inputs.map(g => g.id), ['IN', 'IN_1']);   // 4 used, the 5th spun off
   assert.deepEqual(check(s).errors, []);
 });
+
+test('newEntries: each copy gets its own entry, config cloned, lit lights share the id', () => {
+  const d = blank();
+  d.interface.params[0].description = 'Gain';
+  const made = replicate(d, [{ kind: 'widget', i: 0 }, { kind: 'widget', i: 2 }], gridOffsets(3, 1, 10, 0), false, true);
+  assert.equal(made.filter(m => m.kind === 'widget').length, 4);
+  const ids = d.interface.params.map(g => g.id);
+  assert.deepEqual(ids, ['GAIN', 'MUTE', 'GAIN_1', 'MUTE_1', 'GAIN_2', 'MUTE_2']);
+  assert.equal(d.interface.params[2].description, 'Gain');
+  assert.equal(d.interface.params[2].count, undefined);
+  assert.deepEqual(d.interface.params[3].config, { type: 'button' });
+  assert.deepEqual(d.interface.lights.map(g => g.id), ['MUTE', 'MUTE_1', 'MUTE_2']);
+  const lit = d.widgets.filter(w => w.id === 'MUTE_2')[0];
+  assert.deepEqual([lit.index, lit.light?.id, lit.light?.index], [undefined, 'MUTE_2', undefined]);
+  assert.equal(d.interface.params[0].count, undefined); // original untouched
+  assert.deepEqual(check(d).errors, []);
+  assert.ok(describeReplicate(blank(), [{ kind: 'widget', i: 0 }], [{ dx: 10, dy: 0 }], true).some(l => l.includes('params.GAIN_1')));
+});
+
+test('newEntries continues a numbered series', () => {
+  const d = blank();
+  d.interface.params[0].id = 'KNOB_1'; d.widgets[0].id = 'KNOB_1';
+  replicate(d, [{ kind: 'widget', i: 0 }], gridOffsets(3, 1, 10, 0), false, true);
+  assert.deepEqual(d.interface.params.map(g => g.id).filter(i => i.startsWith('KNOB')), ['KNOB_1', 'KNOB_2', 'KNOB_3']);
+});

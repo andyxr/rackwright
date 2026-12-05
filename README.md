@@ -34,8 +34,7 @@ select, then drag to move with grid snap. Labels
 tied to a widget with `for` move with it. Arrow keys nudge (shift moves 10x). Delete removes the selection, and
 Ctrl+Z / Ctrl+Y undo and redo. You can drag components from the palette or double-click them; a new control
 appends a new interface entry. The inspector edits widgets, labels and module settings, renames enum ids (it
-updates the references too), and greys out frozen published entries. With several items selected you can align
-and distribute them. Validation runs live, and you can click a problem to select the widget it's about. Open a
+updates the references too), and greys out frozen published entries. Validation runs live, and you can click a problem to select the widget it's about. Open a
 folder of `*.skin.json` and save back to it, or save the example somewhere else.
 
 The **Interface** tab lists params, inputs, outputs and lights in enum order. It shows each group's enum
@@ -45,13 +44,36 @@ it among the unpublished entries, or delete it. You can also place its elements:
 onto the panel, or click Place. In the inspector with nothing selected, "Mark interface as published" freezes
 the current interface for a release.
 
+**Text labels**: drag **Label** from the palette's Text section onto the panel, or double-click it to drop one in
+the middle. With a control selected, **Add label** (in the inspector) puts one just above it, tied to it with `for`
+so they move together. A new label copies the style most of your labels already use (size, font, colour), and the
+inspector's Text field is ready to type into.
+
+**Groups and alignment** (inspector, Arrange section: icon buttons, hover for their names; icons from
+[Lucide](https://lucide.dev)): select some items and click Group (Ctrl+G) to make them
+one thing. Clicking any member then selects the whole group, so it drags, nudges, duplicates and aligns as a unit
+(alt-click picks one item inside it). A dashed box shows the selected group. Ungroup (Ctrl+Shift+G) dissolves it.
+Groups don't nest: grouping items that are already grouped moves them into the new group. Duplicating a group gives
+the copies a group of their own. Left, Centre, Right, Top, Middle and Bottom line up each group's or loose item's
+edges with the edge of the whole selection. Controls count by their footprint, displays by their box and labels by
+their drawn text. With a single group or item selected, they align it to the panel instead, so Centre puts it in
+the middle of the panel. Distribute X/Y spaces three or more of them evenly. Groups are saved in the skin's
+`editor` block, which generators ignore.
+
 **Duplicate / array** (inspector, with anything on the panel selected): Duplicate (Ctrl+D) copies the selection one
 selection-width to the right. Array makes a grid of copies (columns x rows, at the spacing you set) and previews
 them on the panel before you apply it. Labels tied to a copied widget (`for`) come along and are retargeted, and
-"Number labels" turns "Lane 1" into Lane 2, 3, and so on. Each copy gets its own interface element. It uses the
-group's next unplaced index if there is one. If not, an unpublished group grows its count; a published group
-that's full spins off a new group instead (FX -> FX_1, shared by its param, input and light). The inspector
-lists those changes before you apply them.
+"Number labels" turns "Lane 1" into Lane 2, 3, and so on. **"Each copy is a new entry"** (on by default, remembered)
+decides what the copies are in the interface:
+
+- **On:** every copied control gets its own entry, the next id in the series (KNOB_1 -> KNOB_2, KNOB_3), so each has
+  its own name, description and settings. Those start as the original's, and a lit button's light gets the same new id.
+- **Off:** copies become more slots of the original's entry (KNOB_1[1], [2], ...) and share its id, description and
+  settings, one `ENUMS` array in C++. That's right for one control repeated per lane, like the Tracker's LEN. Copies take
+  the entry's next unplaced slot if there is one; otherwise an unpublished entry grows its count, and a published, full one
+  spins off a new entry instead (FX -> FX_1, shared by its param, input and light).
+
+Either way, the inspector lists the changes before you apply them.
 
 **Custom components**: your plugin's own knobs, switches, buttons and jacks, made without writing C++. Click
 **+ New control…** (top of the palette, or the inspector's Custom components section with nothing selected) and the
