@@ -192,7 +192,9 @@ SVG-Edit both list them):
 - **Guides**: dashed lines across the whole panel through every control centre and display edge. Hover one (or look
   in the objects list) for its `x = …` / `y = …`.
 - **Labels**: the skin's text (shown in your editor's fonts unless the theme fonts are installed).
-- **Panel artwork** (off by default): your artwork as a locked bottom layer, to check the export on its own.
+- **Panel artwork** (off by default): your artwork as the bottom layer, not locked. An SVG artwork is copied in as its
+  own shapes (scaled from its viewBox onto the panel if it isn't already in mm), so you can edit them; other images
+  are embedded as a picture.
 
 To use it, open your panel SVG and the export side by side. In the export, select everything in the layers you want
 (Edit > Select All in All Layers in Inkscape), copy, switch to your panel, add a new layer on top and **paste in place**
