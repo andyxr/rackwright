@@ -52,6 +52,41 @@ export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: 
 }
 
 /**
+ * Adds a code-drawn display (SPEC: Displays) centred on x, y, kept inside the panel, and returns its index. It is not an
+ * interface entry; its id is unique among displays and its class is a placeholder the module author renames.
+ */
+export function addDisplay(d: Skin, x: number, y: number, panelW: number, panelH: number): number {
+  const w = Math.min(30, Math.max(5, panelW - 4)), h = 15;
+  const used = new Set(d.widgets.filter(o => o.type === 'display').map(o => o.id));
+  let n = 1;
+  while (used.has('DISPLAY_' + n)) n++;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  d.widgets.push({
+    type: 'display', widget: 'Display' + n + 'Widget', id: 'DISPLAY_' + n,
+    x: round3(clamp(x - w / 2, 0, panelW - w)), y: round3(clamp(y - h / 2, 0, panelH - h)), w, h,
+  });
+  return d.widgets.length - 1;
+}
+
+/** Which edges a display resize handle moves: n/s top/bottom, w/e left/right. */
+export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+/**
+ * A display's box after dragging handle h to point p (already snapped): the opposite edges stay put, the box keeps at
+ * least min mm each way and stays inside the panel.
+ */
+export function resizeBox(b: { x: number; y: number; w: number; h: number }, h: Handle, p: { x: number; y: number },
+  panelW: number, panelH: number, min = 1): { x: number; y: number; w: number; h: number } {
+  let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
+  if (h.includes('w')) x0 = Math.max(0, Math.min(p.x, x1 - min));
+  if (h.includes('e')) x1 = Math.min(panelW, Math.max(p.x, x0 + min));
+  if (h.includes('n')) y0 = Math.max(0, Math.min(p.y, y1 - min));
+  if (h.includes('s')) y1 = Math.min(panelH, Math.max(p.y, y0 + min));
+  return { x: round3(x0), y: round3(y0), w: round3(x1 - x0), h: round3(y1 - y0) };
+}
+
+/**
  * Adds a label and returns its index. It takes the style most labels already use (size, font, colour), so new text
  * matches the panel. tiedTo: a widget it belongs to (label.for), so they move together.
  */

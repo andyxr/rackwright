@@ -162,6 +162,9 @@ function WidgetPanel({ skin, i, w, edit, dispatch }: { skin: Skin; i: number; w:
           <Field label="W" type="number" value={w.w} onCommit={v => set(w => { w.w = Number(v); })} />
           <Field label="H" type="number" value={w.h} onCommit={v => set(w => { w.h = Number(v); })} />
           <Field label="Preview" value={w.preview} onCommit={v => set(w => { if (v) w.preview = v; else delete w.preview; })} />
+          <label className="field" title="The display takes mouse clicks (otherwise clicks pass through to the panel)"><span>Interactive</span>
+            <input type="checkbox" checked={!!w.interactive} onChange={e => set(w => { if (e.target.checked) w.interactive = true; else delete w.interactive; })} />
+          </label>
         </>}
         {!isDisplay && <Field label="Rotation" type="number" value={w.rotation} onCommit={v => set(w => { const r = num(v); if (r) w.rotation = r; else delete w.rotation; })} />}
         {w.light && <ColorField label="Light colour" skin={skin} value={w.light.color} onCommit={v => set(w => { if (v) w.light!.color = v; else delete w.light!.color; })} />}

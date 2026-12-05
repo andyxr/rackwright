@@ -109,6 +109,7 @@ ul.summary li.warn { color: var(--warn); }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }
 .canvas .selbox { fill: none; stroke: var(--accent); }
 .canvas .selbox.key { stroke: #ff7a00; }
+.canvas .handle { fill: #fff; stroke: var(--accent); }
 .canvas text.label.sel.key { stroke: #ff7a00; }
 .canvas .groupbox { fill: none; stroke: var(--accent); stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; opacity: 0.8; }
 .canvas .groupbox.key { stroke: #ff7a00; opacity: 1; }

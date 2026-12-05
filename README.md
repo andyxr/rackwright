@@ -49,6 +49,13 @@ the middle. With a control selected, **Add label** (in the inspector) puts one j
 so they move together. A new label copies the style most of your labels already use (size, font, colour), and the
 inspector's Text field is ready to type into.
 
+**Displays** (screens your module draws in code, not from SVGs): drag **Display** from the palette's Displays
+section onto the panel, or double-click it to drop one in the middle. It lands centred where you drop it, inside the
+panel, as a 30 x 15 mm box with its own id (`DISPLAY_1`, `DISPLAY_2`, ...) and a placeholder class name. In the
+inspector, set Class to the `C++` widget you'll write, W/H, a Preview image to show in its place while designing,
+and Interactive if it takes clicks. With one display selected, drag the handles on its corners and edges to resize it
+(the opposite side stays put; snaps to the grid). Displays aren't interface entries, so they don't touch the enums.
+
 **Groups and alignment** (inspector, Arrange section: icon buttons, hover for their names; icons from
 [Lucide](https://lucide.dev)): select some items and click Group (Ctrl+G) to make them
 one thing. Clicking any member then selects the whole group, so it drags, nudges, duplicates and aligns as a unit
