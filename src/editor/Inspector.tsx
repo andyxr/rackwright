@@ -1,38 +1,47 @@
 // Properties of the selection; module settings when nothing is selected.
-import { useContext, useState, useEffect, type Dispatch, type ReactNode } from 'react';
+import { useContext, useState, useEffect, useRef, type Dispatch, type ReactNode } from 'react';
 import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
-import { KINDS } from '../core/check.ts';
+import { KINDS, footprint } from '../core/check.ts';
 import { BY_CLASS, COMPONENTS } from '../core/components.ts';
 import { kindsOf, type Library } from '../core/library.ts';
 import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
-import { onCanvas, type Action, type SelItem } from './store.ts';
+import { focusLabelText, newEntriesPref, onCanvas, type Action, type SelItem } from './store.ts';
 import { ENTRY_DND } from './Canvas.tsx';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import { RACK_COLORS, resolveColor } from './colors.ts';
 import type { FontStatus } from './fonts.ts';
+import { measureLabel } from './measure.ts';
+import {
+  AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+  AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Group as GroupIcon, Ungroup as UngroupIcon, type LucideIcon,
+} from 'lucide-react';
 import {
   colorUses, fontUses, renameColor, renameFont, uniqueKey, componentUses,
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
-  centre, deleteGroup, entryName, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
+  addLabel, deleteGroup, entryName, alignUnits, distributeUnits, groupIndexOf, groupSelection, ungroupSelection, units, rekeyWidget, widgetKey,
+  type Edge, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
   renameGroup, setCount, setNaming,
 } from './ops.ts';
 
 type D = Dispatch<Action>;
 
 // A text/number input that commits on blur or Enter, so typing isn't one undo step per keystroke.
-function Field({ label, value, onCommit, type = 'text', step, disabled, list }: {
+function Field({ label, value, onCommit, type = 'text', step, disabled, list, focus }: {
   label: string; value: string | number | undefined; onCommit: (v: string) => void;
-  type?: 'text' | 'number'; step?: number; disabled?: boolean; list?: string;
+  type?: 'text' | 'number'; step?: number; disabled?: boolean; list?: string; focus?: boolean;
 }) {
   const [v, setV] = useState(String(value ?? ''));
   useEffect(() => setV(String(value ?? '')), [value]);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focus) { input.current?.focus(); input.current?.select(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const commit = () => { if (v !== String(value ?? '')) onCommit(v); };
   return (
     <label className="field">
       <span>{label}</span>
       <input
         type={type} step={step} value={v} disabled={disabled} list={list}
+        ref={input}
         onChange={e => setV(e.target.value)}
         onBlur={commit}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(String(value ?? '')); }}
@@ -87,9 +96,9 @@ export function Inspector({ skin, sel, dispatch, onPreview, theme, library }: {
       {sel.length === 0 && <ThemeSection skin={skin} edit={edit} env={theme} />}
       {sel.length === 0 && <CustomSection skin={skin} env={library} />}
       {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
-      {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} />}
-      {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
-      {canvas.length > 1 && <MultiPanel skin={skin} sel={canvas} edit={edit} />}
+      {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} dispatch={dispatch} />}
+      {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel key={sel[0].i} skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
+      {canvas.length > 0 && <ArrangePanel skin={skin} sel={canvas} edit={edit} />}
       {canvas.length > 0 && <ArraySection key={canvas.map(s => s.kind[0] + s.i).join()} skin={skin} sel={canvas} dispatch={dispatch} onPreview={onPreview} />}
     </aside>
   );
@@ -123,10 +132,11 @@ function ModulePanel({ skin, edit }: { skin: Skin; edit: (fn: (d: Skin) => void)
   );
 }
 
-function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; edit: (fn: (d: Skin) => void) => void }) {
+function WidgetPanel({ skin, i, w, edit, dispatch }: { skin: Skin; i: number; w: Widget; edit: (fn: (d: Skin) => void) => void; dispatch: D }) {
   // The group editor speaks Actions; inside the widget panel only its edits matter (selection stays on the widget).
   const editDispatch = (a: Action) => { if (a.type === 'edit') edit(a.fn); };
-  const set = (fn: (w: Widget) => void) => edit(d => fn(d.widgets[i]));
+  // id and index make the widget's key, which its group (if any) refers to.
+  const set = (fn: (w: Widget) => void) => edit(d => { const k = widgetKey(d.widgets[i]); fn(d.widgets[i]); rekeyWidget(d, k, widgetKey(d.widgets[i])); });
   const { lib } = useContext(CustomCtx);
   const isDisplay = w.type === 'display';
   const kind = w.type as Kind;
@@ -156,6 +166,15 @@ function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; e
         {w.light && <ColorField label="Light colour" skin={skin} value={w.light.color} onCommit={v => set(w => { if (v) w.light!.color = v; else delete w.light!.color; })} />}
         {w.type === 'light' && <ColorField label="Colour" skin={skin} value={w.color} onCommit={v => set(w => { if (v) w.color = v; else delete w.color; })} />}
         <Field label="Note" value={w.note} onCommit={v => set(w => { if (v) w.note = v; else delete w.note; })} />
+        {!isDisplay && (
+          <div className="buttons">
+            <button title="A label tied to this widget, above it: they move together" onClick={() => {
+              const r = (w.type === 'light' ? 1 : footprint(lib, w.widget) ?? 6) / 2;
+              focusLabelText.pending = true;
+              dispatch({ type: 'edit', fn: d => { addLabel(d, w.x, w.y - r - 2.5, w.id, d.widgets[i]); }, sel: [{ kind: 'label', i: skin.labels?.length ?? 0 }] });
+            }}>Add label</button>
+          </div>
+        )}
       </Section>
       {g && <GroupEditor skin={skin} t={kind} i={groups.indexOf(g)} dispatch={d => editDispatch(d)} compact current={w.index ?? 0} />}
     </>
@@ -165,9 +184,11 @@ function WidgetPanel({ skin, i, w, edit }: { skin: Skin; i: number; w: Widget; e
 function LabelPanel({ skin, i, l, edit }: { skin: Skin; i: number; l: Label; edit: (fn: (d: Skin) => void) => void }) {
   const set = (fn: (l: Label) => void) => edit(d => fn(d.labels![i]));
   const fonts = Object.keys(skin.theme?.fonts ?? {});
+  // Just added: type its text straight away.
+  const [focus] = useState(() => { const f = focusLabelText.pending; focusLabelText.pending = false; return f; });
   return (
     <Section title="Label">
-      <Field label="Text" value={l.text} onCommit={v => set(l => { l.text = v; })} />
+      <Field label="Text" value={l.text} focus={focus} onCommit={v => set(l => { l.text = v; })} />
       <Field label="X" type="number" step={skin.editor?.grid ?? 0.5} value={l.x} onCommit={v => set(l => { l.x = Number(v); })} />
       <Field label="Y" type="number" step={skin.editor?.grid ?? 0.5} value={l.y} onCommit={v => set(l => { l.y = Number(v); })} />
       <Field label="Size (mm)" type="number" step={0.1} value={l.size} onCommit={v => set(l => { const n = num(v); if (n) l.size = n; else delete l.size; })} />
@@ -180,29 +201,43 @@ function LabelPanel({ skin, i, l, edit }: { skin: Skin; i: number; l: Label; edi
   );
 }
 
-function MultiPanel({ skin, sel, edit }: { skin: Skin; sel: ReturnType<typeof onCanvas>; edit: (fn: (d: Skin) => void) => void }) {
-  const pts = sel.map(s => ({ s, ...centre(skin, s) }));
-  const align = (axis: 'x' | 'y') => edit(d => {
-    const v = pts[0][axis];
-    for (const p of pts) moveTo(d, p.s, axis === 'x' ? v : p.x, axis === 'y' ? v : p.y);
-  });
-  const distribute = (axis: 'x' | 'y') => edit(d => {
-    const sorted = [...pts].sort((a, b) => a[axis] - b[axis]);
-    const a = sorted[0][axis], b = sorted[sorted.length - 1][axis];
-    sorted.forEach((p, k) => {
-      const v = a + ((b - a) * k) / (sorted.length - 1);
-      moveTo(d, p.s, axis === 'x' ? v : p.x, axis === 'y' ? v : p.y);
-    });
-  });
+const EDGES: { e: Edge; Icon: LucideIcon; title: string }[] = [
+  { e: 'left', Icon: AlignStartVertical, title: 'Align left edges' },
+  { e: 'center', Icon: AlignCenterVertical, title: 'Align horizontal centres' },
+  { e: 'right', Icon: AlignEndVertical, title: 'Align right edges' },
+  { e: 'top', Icon: AlignStartHorizontal, title: 'Align top edges' },
+  { e: 'middle', Icon: AlignCenterHorizontal, title: 'Align vertical middles' },
+  { e: 'bottom', Icon: AlignEndHorizontal, title: 'Align bottom edges' },
+];
+const ICON = { size: 18, strokeWidth: 1.75 };
+
+// Group / ungroup, then align and distribute. Each group counts as one thing.
+function ArrangePanel({ skin, sel, edit }: { skin: Skin; sel: ReturnType<typeof onCanvas>; edit: (fn: (d: Skin) => void) => void }) {
+  const { lib } = useContext(CustomCtx);
+  const us = units(skin, sel);
+  const grouped = sel.some(s => groupIndexOf(skin, s) >= 0);
+  const panel = { w: skin.module.hp * HP_MM, h: PANEL_H };
+  const align = (e: Edge) => edit(d => alignUnits(d, sel, e, panel, lib, measureLabel));
+  const distribute = (axis: 'x' | 'y') => edit(d => distributeUnits(d, sel, axis, lib, measureLabel));
+  const ng = new Set(sel.map(s => groupIndexOf(skin, s)).filter(g => g >= 0)).size;
+  const loose = us.length - ng;
   return (
-    <Section title={`${sel.length} selected`}>
-      <div className="buttons">
-        <button onClick={() => align('x')} title="Same X as the first selected">Align X</button>
-        <button onClick={() => align('y')} title="Same Y as the first selected">Align Y</button>
-        <button onClick={() => distribute('x')} disabled={sel.length < 3}>Distribute X</button>
-        <button onClick={() => distribute('y')} disabled={sel.length < 3}>Distribute Y</button>
+    <Section title={sel.length === 1 ? 'Arrange' : sel.length + ' selected'}>
+      {sel.length > 1 && <div className="kv"><span>As</span><span>{[ng && ng + ' group' + (ng > 1 ? 's' : ''), loose && loose + ' item' + (loose > 1 ? 's' : '')].filter(Boolean).join(' + ')}</span></div>}
+      <div className="buttons icons">
+        <button className="icon" disabled={sel.length < 2 || us.length < 2 && ng === 1 && !loose} onClick={() => edit(d => groupSelection(d, sel))} title="Group (Ctrl+G)" aria-label="Group"><GroupIcon {...ICON} /></button>
+        <button className="icon" disabled={!grouped} onClick={() => edit(d => ungroupSelection(d, sel))} title="Ungroup (Ctrl+Shift+G)" aria-label="Ungroup"><UngroupIcon {...ICON} /></button>
+        <span className="gap" />
+        {EDGES.slice(0, 3).map(({ e, Icon, title }) => <button key={e} className="icon" onClick={() => align(e)} title={title} aria-label={title}><Icon {...ICON} /></button>)}
+        <span className="gap" />
+        {EDGES.slice(3).map(({ e, Icon, title }) => <button key={e} className="icon" onClick={() => align(e)} title={title} aria-label={title}><Icon {...ICON} /></button>)}
+        <span className="gap" />
+        <button className="icon" onClick={() => distribute('x')} disabled={us.length < 3} title="Distribute horizontally (even spacing between centres)" aria-label="Distribute horizontally"><AlignHorizontalDistributeCenter {...ICON} /></button>
+        <button className="icon" onClick={() => distribute('y')} disabled={us.length < 3} title="Distribute vertically (even spacing between centres)" aria-label="Distribute vertically"><AlignVerticalDistributeCenter {...ICON} /></button>
       </div>
-      <p className="hint">Aligns centres. Shift-click to add or remove items.</p>
+      <p className="hint">{us.length === 1
+        ? 'One ' + (ng ? 'group' : 'item') + ' selected: aligns to the panel.'
+        : 'Aligns to the edges of the whole selection; each group moves as one. Click selects a whole group, alt-click one item in it.'}</p>
     </Section>
   );
 }
@@ -369,15 +404,17 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
   const [sx, setSx] = useState(step(b.x1 - b.x0));
   const [sy, setSy] = useState(step(b.y1 - b.y0));
   const [numberLabels, setNumberLabels] = useState(true);
+  const [newEntries, setNewEntriesState] = useState(newEntriesPref.get);
+  const setNewEntries = (v: boolean) => { newEntriesPref.set(v); setNewEntriesState(v); };
   const offsets = gridOffsets(Math.max(1, cols), Math.max(1, rows), sx, sy);
   const key = JSON.stringify(offsets);
   useEffect(() => { onPreview(offsets); return () => onPreview([]); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const summary = offsets.length ? describeReplicate(skin, sel, offsets) : [];
+  const summary = offsets.length ? describeReplicate(skin, sel, offsets, newEntries) : [];
   const intIn = (v: string) => Math.min(64, Math.max(1, Math.round(Number(v) || 1)));
 
   const apply = (offs: Offset[]) => dispatch({
     type: 'edit',
-    fn: d => { replicate(d, sel, offs, numberLabels); },
+    fn: d => { replicate(d, sel, offs, numberLabels, newEntries); },
     // select originals and copies, so the whole array can be moved at once
     sel: [...sel, ...simulateNewSel(skin, sel, offs)],
   });
@@ -385,7 +422,7 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
   return (
     <Section title="Duplicate / array">
       <div className="buttons">
-        <button onClick={() => { const o = duplicateOffset(skin, sel, lib); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels); }, sel: simulateNewSel(skin, sel, [o]) }); }}
+        <button onClick={() => { const o = duplicateOffset(skin, sel, lib); dispatch({ type: 'edit', fn: d => { replicate(d, sel, [o], numberLabels, newEntries); }, sel: simulateNewSel(skin, sel, [o]) }); }}
           title="Ctrl+D">Duplicate</button>
       </div>
       <div className="grid2">
@@ -394,6 +431,10 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
         <Field label="Rows" type="number" step={1} value={rows} onCommit={v => setRows(intIn(v))} />
         <Field label="Spacing Y" type="number" step={g} value={sy} onCommit={v => setSy(Number(v))} />
       </div>
+      <label className="field"><span>Each copy is a new entry</span>
+        <input type="checkbox" checked={newEntries} onChange={e => setNewEntries(e.target.checked)}
+          title="On: every copied knob, jack, etc. gets its own id (KNOB_1 -> KNOB_2), so each has its own name, description and settings. Off: copies become more slots of the original's id (KNOB_1[1], [2], ...) and share them." />
+      </label>
       <label className="field"><span>Number labels</span>
         <input type="checkbox" checked={numberLabels} onChange={e => setNumberLabels(e.target.checked)} title="Lane 1 -> Lane 2, 3, ..." />
       </label>
@@ -401,7 +442,9 @@ function ArraySection({ skin, sel, dispatch, onPreview }: { skin: Skin; sel: Ret
       <button disabled={!offsets.length} onClick={() => { apply(offsets); setCols(1); setRows(1); }}>
         {offsets.length ? 'Create ' + (offsets.length + 1) + ' x' : 'Set columns or rows'}
       </button>
-      <p className="hint">Copies take the next unplaced index of each group, extend unpublished groups, and spin published, full groups off into new ones.</p>
+      <p className="hint">{newEntries
+        ? 'Each copy gets its own interface entry (KNOB_1 -> KNOB_2, KNOB_3, ...): its own name, description and settings, which start as the original\'s.'
+        : 'Copies become more slots of the same entry (KNOB_1[1], [2], ...), sharing its id, description and settings: right for one control repeated per lane. They take the next unplaced index, extend unpublished entries, and spin published, full ones off into new ones.'}</p>
     </Section>
   );
 }

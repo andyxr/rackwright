@@ -51,12 +51,44 @@ export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: 
   return d.widgets.length - 1;
 }
 
+/**
+ * Adds a label and returns its index. It takes the style most labels already use (size, font, colour), so new text
+ * matches the panel. tiedTo: a widget it belongs to (label.for), so they move together.
+ */
+export function addLabel(d: Skin, x: number, y: number, text = 'LABEL', tiedTo?: Widget): number {
+  const counts = new Map<string, { n: number; l: Label }>();
+  for (const l of d.labels ?? []) {
+    const k = JSON.stringify([l.size, l.font, l.color, l.letterSpacing]);
+    const c = counts.get(k);
+    if (c) c.n++; else counts.set(k, { n: 1, l });
+  }
+  const like = [...counts.values()].sort((a, b) => b.n - a.n)[0]?.l;
+  const l: Label = { text, x: round3(x), y: round3(y), size: like?.size ?? 3 };
+  if (like?.font) l.font = like.font;
+  if (like?.color) l.color = like.color;
+  if (like?.letterSpacing) l.letterSpacing = like.letterSpacing;
+  if (tiedTo && tiedTo.type !== 'display') l.for = tiedTo.type + ':' + tiedTo.id + (tiedTo.index ? '[' + tiedTo.index + ']' : '');
+  (d.labels ??= []).push(l);
+  return d.labels.length - 1;
+}
+
 // Removes widgets and labels from the panel. Interface entries stay (they show up as "not on the panel").
 export function removeSelected(d: Skin, sel: CanvasSel[]) {
   const wi = new Set(sel.filter(s => s.kind === 'widget').map(s => s.i));
   const li = new Set(sel.filter(s => s.kind === 'label').map(s => s.i));
+  // Labels are grouped by index: renumber the survivors.
+  const relabel = new Map<number, number>();
+  let n = 0;
+  (d.labels ?? []).forEach((_, i) => { if (!li.has(i)) relabel.set(i, n++); });
   d.widgets = d.widgets.filter((_, i) => !wi.has(i));
   if (d.labels) d.labels = d.labels.filter((_, i) => !li.has(i));
+  setGroups(d, groupsOf(d).map(g => g.flatMap(r => {
+    const m = /^label:(\d+)$/.exec(r);
+    if (!m) return [r];
+    const to = relabel.get(Number(m[1]));
+    return to === undefined ? [] : ['label:' + to];
+  })));
+  pruneGroups(d);
 }
 
 export function isFrozen(skin: Skin, kind: Kind, id: string): boolean {
@@ -77,6 +109,8 @@ export function renameGroup(d: Skin, kind: Kind, from: string, to: string) {
   for (const l of d.labels ?? []) {
     if (l.for?.startsWith(kind + ':' + from)) l.for = kind + ':' + to + l.for.slice(kind.length + 1 + from.length);
   }
+  const prefix = kind + ':' + from + '[';
+  setGroups(d, groupsOf(d).map(g => g.map(r => (r.startsWith(prefix) ? kind + ':' + to + r.slice(prefix.length - 1) : r))));
 }
 
 export const round3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -126,6 +160,7 @@ export function deleteGroup(d: Skin, t: Kind, i: number) {
   d.widgets = d.widgets.filter(w => !(w.type === t && w.id === g.id));
   if (t === 'light') for (const w of d.widgets) if (w.light?.id === g.id) delete w.light;
   for (const l of d.labels ?? []) if (l.for && (l.for === t + ':' + g.id || l.for.startsWith(t + ':' + g.id + '['))) delete l.for;
+  pruneGroups(d);
 }
 
 /** Reorders among unpublished entries only. */
@@ -148,6 +183,7 @@ export function setCount(d: Skin, t: Kind, i: number, n: number) {
   }
   d.widgets = d.widgets.filter(w => !(w.type === t && w.id === g.id && (w.index ?? 0) >= n));
   if (t === 'light') for (const w of d.widgets) if (w.light?.id === g.id && (w.light.index ?? w.index ?? 0) >= n) delete w.light;
+  pruneGroups(d);
 }
 
 export function setNaming(d: Skin, t: Kind, i: number, perIndex: boolean) {
@@ -208,7 +244,7 @@ export interface Offset { dx: number; dy: number }
 function allocator(d: Skin) {
   const redirect = new Map<string, string>();
   const spunOff: string[] = [];
-  const alloc = (t: Kind, id: string): { id: string; index: number } => {
+  const alloc: Alloc = (t, id) => {
     const target = redirect.get(t + ':' + id) ?? id;
     const list = d.interface[KINDS[t]];
     const gi = list.findIndex(g => g.id === target);
@@ -229,41 +265,73 @@ function allocator(d: Skin) {
   return { alloc, spunOff };
 }
 
+/** Hands out interface elements for copies. index: the source element's; want: an id to reuse (a lit button's light shares its param's). */
+type Alloc = (t: Kind, id: string, index: number, want?: string) => { id: string; index: number };
+
+/** The next free id in the same series: KNOB_1 -> KNOB_2, ROLL -> ROLL_1. Free in every list, so a param's light can share it. */
+function nextId(d: Skin, id: string): string {
+  const stem = id.replace(/_\d+$/, '');
+  const used = new Set(Object.values(KINDS).flatMap(k => d.interface[k].map(g => g.id)));
+  for (let n = 1; ; n++) if (!used.has(stem + '_' + n)) return stem + '_' + n;
+}
+
+/** Each copy gets a new interface entry of its own, cloned from the original's (config, description), with count 1. */
+function newEntryAllocator(d: Skin) {
+  const made: string[] = [];
+  const alloc: Alloc = (t, id, index, want) => {
+    const list = d.interface[KINDS[t]];
+    const g = list.find(g => g.id === id);
+    if (!g) return { id, index }; // dangling reference: copy it as is, the validator reports it
+    const nid = want && !list.some(o => o.id === want) ? want : nextId(d, id);
+    const ng: Group = structuredClone(g);
+    ng.id = nid;
+    delete ng.count;
+    if (ng.names) { ng.name = ng.names[index] ?? humanize(nid); delete ng.names; }
+    else if (!ng.name || ng.name === humanize(g.id) || /\{[ni]\}/.test(ng.name)) ng.name = humanize(nid);
+    list.push(ng);
+    made.push(KINDS[t] + '.' + nid);
+    return { id: nid, index: 0 };
+  };
+  return { alloc, made };
+}
+
 const bumpNumber = (text: string, by: number) => text.replace(/(\d+)(?!.*\d)/, n => String(Number(n) + by));
 
 /**
  * Copies the selection once per offset. Labels tied to a copied widget (label.for) are copied and retargeted.
  * Returns the new items, in creation order.
  */
-export function replicate(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabels = false): CanvasSel[] {
-  const { alloc } = allocator(d);
-  return replicateWith(d, sel, offsets, numberLabels, alloc);
+/** newEntries: each copied control gets its own interface entry instead of the next index of the original's. */
+export function replicate(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabels = false, newEntries = false): CanvasSel[] {
+  return replicateWith(d, sel, offsets, numberLabels, newEntries ? newEntryAllocator(d).alloc : allocator(d).alloc);
 }
 
-function replicateWith(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabels: boolean,
-  alloc: (t: Kind, id: string) => { id: string; index: number }): CanvasSel[] {
+function replicateWith(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabels: boolean, alloc: Alloc): CanvasSel[] {
   // Allocate in (group, index) order so copies keep the originals' relative order within each group.
   const srcW = sel.filter(s => s.kind === 'widget').map(s => d.widgets[s.i])
     .sort((a, b) => (a.type + a.id).localeCompare(b.type + b.id) || (a.index ?? 0) - (b.index ?? 0));
   const keys = new Set(srcW.map(widgetKey));
   const labels = d.labels ?? [];
   const selL = new Set(sel.filter(s => s.kind === 'label').map(s => s.i));
-  const srcL = labels.filter((l, i) => selL.has(i) || (labelTarget(l) !== null && keys.has(labelTarget(l)!)));
+  const srcLi = labels.flatMap((l, i) => (selL.has(i) || (labelTarget(l) !== null && keys.has(labelTarget(l)!)) ? [i] : []));
+  const srcL = srcLi.map(i => labels[i]);
+  const groups = groupsOf(d), copiedGroups: Groups = [];
   const out: CanvasSel[] = [];
 
   offsets.forEach(({ dx, dy }, k) => {
     const map = new Map<string, string>();
+    const labelMap = new Map<string, string>();
     for (const w of srcW) {
       const n: Widget = structuredClone(w);
       n.x = round3(w.x + dx); n.y = round3(w.y + dy);
       if (w.type === 'display') {
         n.index = 1 + Math.max(-1, ...d.widgets.filter(o => o.type === 'display' && o.id === w.id).map(o => o.index ?? 0));
       } else {
-        const a = alloc(w.type, w.id);
+        const a = alloc(w.type, w.id, w.index ?? 0);
         n.id = a.id;
         if (a.index) n.index = a.index; else delete n.index;
         if (w.light) {
-          const la = alloc('light', w.light.id);
+          const la = alloc('light', w.light.id, w.light.index ?? w.index ?? 0, a.id);
           n.light = { ...w.light, id: la.id, index: la.index };
           if (la.index === (n.index ?? 0)) delete n.light.index;
         }
@@ -272,7 +340,7 @@ function replicateWith(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabel
       d.widgets.push(n);
       out.push({ kind: 'widget', i: d.widgets.length - 1 });
     }
-    for (const l of srcL) {
+    srcL.forEach((l, li) => {
       const n: Label = structuredClone(l);
       n.x = round3(l.x + dx); n.y = round3(l.y + dy);
       const t = labelTarget(l);
@@ -281,19 +349,28 @@ function replicateWith(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabel
       if (numberLabels) n.text = bumpNumber(n.text, k + 1);
       (d.labels ??= []).push(n);
       out.push({ kind: 'label', i: d.labels.length - 1 });
-    }
+      labelMap.set('label:' + srcLi[li], 'label:' + (d.labels.length - 1));
+    });
+    // Copies of grouped items make a group of their own.
+    for (const g of groups) copiedGroups.push(g.flatMap(r => { const to = map.get(r) ?? labelMap.get(r); return to ? [to] : []; }));
   });
+  if (copiedGroups.some(g => g.length > 1)) setGroups(d, [...groupsOf(d), ...copiedGroups]);
   return out;
 }
 
 /** What replicate() would do, for the UI: count changes, new groups, published groups that spin off. */
-export function describeReplicate(skin: Skin, sel: CanvasSel[], offsets: Offset[]): string[] {
+export function describeReplicate(skin: Skin, sel: CanvasSel[], offsets: Offset[], newEntries = false): string[] {
   const d = structuredClone(skin);
-  const { alloc, spunOff } = allocator(d);
-  const made = replicateWith(d, sel, offsets, false, alloc);
+  const ext = allocator(d), fresh = newEntryAllocator(d);
+  const made = replicateWith(d, sel, offsets, false, newEntries ? fresh.alloc : ext.alloc);
+  const spunOff = ext.spunOff;
   const lines: string[] = [];
   const w = made.filter(m => m.kind === 'widget').length, l = made.length - w;
   lines.push('Adds ' + w + ' widget(s)' + (l ? ' and ' + l + ' label(s)' : '') + '.');
+  if (fresh.made.length) {
+    const shown = fresh.made.slice(0, 6).join(', ') + (fresh.made.length > 6 ? ', … (' + fresh.made.length + ' in all)' : '');
+    lines.push('New entries: ' + shown);
+  }
   for (const k of Object.values(KINDS)) {
     for (const g of d.interface[k]) {
       const before = skin.interface[k].find(o => o.id === g.id);
@@ -304,17 +381,170 @@ export function describeReplicate(skin: Skin, sel: CanvasSel[], offsets: Offset[
   return lines;
 }
 
-/** Bounding box (mm) of canvas items: control footprints, display rects, label anchor points. */
-export function bounds(skin: Skin, sel: CanvasSel[], lib?: Library | null): { x0: number; y0: number; x1: number; y1: number } | null {
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+/** A label's text width in mm. Without one, labels count as their anchor point. */
+export type Measure = (l: Label) => number;
+
+/** One canvas item's box (mm): control footprint, display rect, label text (or anchor point without measure). */
+export function itemBox(skin: Skin, s: CanvasSel, lib?: Library | null, measure?: Measure): Box {
+  if (s.kind === 'label') {
+    const l = skin.labels![s.i];
+    if (!measure) return { x0: l.x, y0: l.y, x1: l.x, y1: l.y };
+    const w = measure(l), h = (l.size ?? 3) / 2;
+    const x0 = l.align === 'left' ? l.x : l.align === 'right' ? l.x - w : l.x - w / 2;
+    return { x0, y0: l.y - h, x1: x0 + w, y1: l.y + h };
+  }
+  const w = skin.widgets[s.i];
+  if (w.type === 'display') return { x0: w.x, y0: w.y, x1: w.x + (w.w ?? 0), y1: w.y + (w.h ?? 0) };
+  const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2;
+  return { x0: w.x - r, y0: w.y - r, x1: w.x + r, y1: w.y + r };
+}
+
+/** Bounding box (mm) of canvas items: control footprints, display rects, labels (see itemBox). */
+export function bounds(skin: Skin, sel: CanvasSel[], lib?: Library | null, measure?: Measure): Box | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of sel) {
-    if (s.kind === 'label') { const lb = skin.labels![s.i]; x0 = Math.min(x0, lb.x); x1 = Math.max(x1, lb.x); y0 = Math.min(y0, lb.y); y1 = Math.max(y1, lb.y); continue; }
-    const w = skin.widgets[s.i];
-    if (w.type === 'display') { x0 = Math.min(x0, w.x); y0 = Math.min(y0, w.y); x1 = Math.max(x1, w.x + (w.w ?? 0)); y1 = Math.max(y1, w.y + (w.h ?? 0)); continue; }
-    const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2;
-    x0 = Math.min(x0, w.x - r); x1 = Math.max(x1, w.x + r); y0 = Math.min(y0, w.y - r); y1 = Math.max(y1, w.y + r);
+    const b = itemBox(skin, s, lib, measure);
+    x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1);
   }
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
+}
+
+// ---- Groups: items that select, move and align as one. Editor-only (skin.editor.groups), so generators never see
+// them. A member is a ref: a widget's key ("param:LEN[0]", which survives moves and reorders) or "label:<index>".
+
+export type Groups = string[][];
+export const groupsOf = (skin: Skin): Groups => (Array.isArray(skin.editor?.groups) ? skin.editor!.groups as Groups : []);
+
+function setGroups(d: Skin, groups: Groups) {
+  const keep = groups.map(g => [...new Set(g)]).filter(g => g.length > 1);
+  if (keep.length) d.editor = { ...d.editor, groups: keep };
+  else if (d.editor && 'groups' in d.editor) { delete d.editor.groups; if (!Object.keys(d.editor).length) delete d.editor; }
+}
+
+const refOf = (skin: Skin, s: CanvasSel) => (s.kind === 'widget' ? widgetKey(skin.widgets[s.i]) : 'label:' + s.i);
+
+/** The canvas items a ref names (none once they're gone). */
+export function resolveRef(skin: Skin, ref: string): CanvasSel[] {
+  const m = /^label:(\d+)$/.exec(ref);
+  if (m) return Number(m[1]) < (skin.labels?.length ?? 0) ? [{ kind: 'label', i: Number(m[1]) }] : [];
+  const out: CanvasSel[] = [];
+  skin.widgets.forEach((w, i) => { if (widgetKey(w) === ref) out.push({ kind: 'widget', i }); });
+  return out;
+}
+
+/** Drops refs to items that no longer exist, and groups left with fewer than two members. */
+export function pruneGroups(d: Skin) {
+  const keys = new Set(d.widgets.map(widgetKey));
+  const nl = d.labels?.length ?? 0;
+  setGroups(d, groupsOf(d).map(g => g.filter(r => {
+    const m = /^label:(\d+)$/.exec(r);
+    return m ? Number(m[1]) < nl : keys.has(r);
+  })));
+}
+
+/** Which group an item is in, or -1. */
+export function groupIndexOf(skin: Skin, s: CanvasSel): number {
+  const r = refOf(skin, s);
+  return groupsOf(skin).findIndex(g => g.includes(r));
+}
+
+export const groupMembers = (skin: Skin, gi: number): CanvasSel[] => (groupsOf(skin)[gi] ?? []).flatMap(r => resolveRef(skin, r));
+
+const same = (a: CanvasSel, b: CanvasSel) => a.kind === b.kind && a.i === b.i;
+
+/** The selection plus every other member of the groups it touches. */
+export function expandToGroups(skin: Skin, sel: CanvasSel[]): CanvasSel[] {
+  const out = [...sel];
+  for (const s of sel) {
+    const gi = groupIndexOf(skin, s);
+    if (gi >= 0) for (const m of groupMembers(skin, gi)) if (!out.some(o => same(o, m))) out.push(m);
+  }
+  return out;
+}
+
+/** Makes the selection one group. Members of other groups leave them (groups don't nest). */
+export function groupSelection(d: Skin, sel: CanvasSel[]) {
+  const refs = [...new Set(sel.map(s => refOf(d, s)))];
+  if (refs.length < 2) return;
+  setGroups(d, [...groupsOf(d).map(g => g.filter(r => !refs.includes(r))), refs]);
+}
+
+/** Dissolves every group the selection touches. */
+export function ungroupSelection(d: Skin, sel: CanvasSel[]) {
+  const refs = new Set(sel.map(s => refOf(d, s)));
+  setGroups(d, groupsOf(d).filter(g => !g.some(r => refs.has(r))));
+}
+
+/** A widget's key changed (id or index edited): keep it in its group. */
+export function rekeyWidget(d: Skin, from: string, to: string) {
+  if (from !== to) setGroups(d, groupsOf(d).map(g => g.map(r => (r === from ? to : r))));
+}
+
+/** What moves together when aligning: each group's selected members, and each ungrouped item on its own. */
+export function units(skin: Skin, sel: CanvasSel[]): CanvasSel[][] {
+  const byGroup = new Map<number, CanvasSel[]>();
+  const out: CanvasSel[][] = [];
+  for (const s of sel) {
+    const gi = groupIndexOf(skin, s);
+    if (gi < 0) { out.push([s]); continue; }
+    let u = byGroup.get(gi);
+    if (!u) { u = []; byGroup.set(gi, u); out.push(u); }
+    u.push(s);
+  }
+  return out;
+}
+
+/** Moves items by (dx, dy), and labels tied to a moved widget (label.for) with them, unless skip has them. */
+export function translate(d: Skin, items: CanvasSel[], dx: number, dy: number, skip: CanvasSel[] = items) {
+  const keys = new Set(items.filter(s => s.kind === 'widget').map(s => widgetKey(d.widgets[s.i])));
+  const move = [...items];
+  (d.labels ?? []).forEach((l, i) => {
+    const t = labelTarget(l);
+    const s: CanvasSel = { kind: 'label', i };
+    if (t && keys.has(t) && !move.some(m => same(m, s)) && !skip.some(m => same(m, s))) move.push(s);
+  });
+  for (const s of move) {
+    const o = s.kind === 'widget' ? d.widgets[s.i] : d.labels![s.i];
+    o.x = round3(o.x + dx); o.y = round3(o.y + dy);
+  }
+}
+
+export type Edge = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+
+/**
+ * Lines up units (groups and loose items) by their boxes. Two or more align to the edge of them all; a single one
+ * aligns to the panel (W x H mm).
+ */
+export function alignUnits(d: Skin, sel: CanvasSel[], edge: Edge, panel: { w: number; h: number }, lib?: Library | null, measure?: Measure) {
+  const us = units(d, sel);
+  const boxes = us.map(u => bounds(d, u, lib, measure)!);
+  const all: Box = us.length === 1 ? { x0: 0, y0: 0, x1: panel.w, y1: panel.h } : {
+    x0: Math.min(...boxes.map(b => b.x0)), y0: Math.min(...boxes.map(b => b.y0)),
+    x1: Math.max(...boxes.map(b => b.x1)), y1: Math.max(...boxes.map(b => b.y1)),
+  };
+  us.forEach((u, k) => {
+    const b = boxes[k];
+    const dx = edge === 'left' ? all.x0 - b.x0 : edge === 'right' ? all.x1 - b.x1
+      : edge === 'center' ? (all.x0 + all.x1) / 2 - (b.x0 + b.x1) / 2 : 0;
+    const dy = edge === 'top' ? all.y0 - b.y0 : edge === 'bottom' ? all.y1 - b.y1
+      : edge === 'middle' ? (all.y0 + all.y1) / 2 - (b.y0 + b.y1) / 2 : 0;
+    if (dx || dy) translate(d, u, dx, dy, sel);
+  });
+}
+
+/** Spaces units' centres evenly between the outermost two along an axis. */
+export function distributeUnits(d: Skin, sel: CanvasSel[], axis: 'x' | 'y', lib?: Library | null, measure?: Measure) {
+  const us = units(d, sel).map(u => {
+    const b = bounds(d, u, lib, measure)!;
+    return { u, c: axis === 'x' ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2 };
+  }).sort((a, b) => a.c - b.c);
+  if (us.length < 3) return;
+  const a = us[0].c, z = us[us.length - 1].c;
+  us.forEach(({ u, c }, k) => {
+    const v = a + ((z - a) * k) / (us.length - 1) - c;
+    if (v) translate(d, u, axis === 'x' ? v : 0, axis === 'y' ? v : 0, sel);
+  });
 }
 
 /** Row-major grid offsets, excluding the original at (0, 0). */

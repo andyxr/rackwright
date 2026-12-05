@@ -4,11 +4,11 @@ import { COMPONENTS, componentDef, type ComponentDef } from '../core/components.
 import type { Kind, Skin } from '../core/types.ts';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import { Glyph } from './Glyph.tsx';
-import { DND_TYPE } from './Canvas.tsx';
-import { addWidget } from './ops.ts';
+import { DND_TYPE, LABEL_DND } from './Canvas.tsx';
+import { addLabel, addWidget } from './ops.ts';
 import { CustomCtx } from './custom.ts';
 import { kindsOf } from '../core/library.ts';
-import type { Action } from './store.ts';
+import { focusLabelText, type Action } from './store.ts';
 
 const SECTIONS: { title: string; kind: Kind; filter: (c: ComponentDef) => boolean }[] = [
   { title: 'Knobs', kind: 'param', filter: c => c.group === 'Knobs' },
@@ -52,6 +52,20 @@ export function Palette({ skin, dispatch, onNewControl }: { skin: Skin; dispatch
                 tile(componentDef(lib, cls)!, k, cls + (kindsOf(c).length > 1 && KIND_TAG[k] ? ' ' + KIND_TAG[k] : ''))))}
             </div>
           : <p className="hint">{onNewControl ? 'Your plugin\'s own controls. Make one with + New control.' : 'Your plugin\'s own controls: open the plugin\'s root folder (with plugin.json) to make them.'}</p>}
+      </section>
+      <section>
+        <h3>Text</h3>
+        <div className="tiles">
+          <div className="tile" title="Text label (drag onto the panel, or double-click)" draggable
+            onDragStart={e => e.dataTransfer.setData(LABEL_DND, '1')}
+            onDoubleClick={() => {
+              focusLabelText.pending = true;
+              dispatch({ type: 'edit', fn: d => { addLabel(d, skin.module.hp * HP_MM / 2, PANEL_H / 2); }, sel: [{ kind: 'label', i: skin.labels?.length ?? 0 }] });
+            }}>
+            <svg viewBox="-7 -7 14 14"><text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontSize={7} fontWeight={600} fill="currentColor">Aa</text></svg>
+            <span>Label</span>
+          </div>
+        </div>
       </section>
       {SECTIONS.map(s => (
         <section key={s.title}>

@@ -7,6 +7,14 @@ export type CanvasSel = { kind: 'widget' | 'label'; i: number };
 /** An interface group: interface[KINDS[t]][i]. */
 export type GroupSel = { kind: 'group'; t: Kind; i: number };
 export type SelItem = CanvasSel | GroupSel;
+/** Duplicate / array: copies get new interface entries (true) or extend the original's (false). Remembered. */
+export const newEntriesPref = {
+  get(): boolean { try { return localStorage.getItem('rse.newEntries') !== '0'; } catch { return true; } },
+  set(v: boolean) { try { localStorage.setItem('rse.newEntries', v ? '1' : '0'); } catch { /* private mode */ } },
+};
+
+/** Set when the UI adds a label, so the inspector focuses its text field once. */
+export const focusLabelText = { pending: false };
 export const onCanvas = (sel: SelItem[]) => sel.filter((s): s is CanvasSel => s.kind !== 'group');
 
 export interface Source {

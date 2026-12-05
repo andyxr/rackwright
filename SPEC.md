@@ -31,7 +31,7 @@ reads and writes it; the plugin repo turns it into `C++`. It is the only thing t
 | `widgets` | Where each interface entry appears on the panel, plus code-drawn displays. |
 | `labels` | Panel text. |
 | `componentLibrary` | Path to the plugin's component library (its own controls). See "Custom components". |
-| `editor` | Editor-only state (grid, snap, guides). Generators ignore it. |
+| `editor` | Editor-only state (grid, snap, guides, `groups`). Generators ignore it. `groups` is a list of member lists: a widget as `type:ID[index]`, a label as `label:<index>`. |
 
 ## Interface: the part that must never break
 

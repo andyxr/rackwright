@@ -5,14 +5,14 @@ import { makeLibraryValidator, makeValidator } from './core/validate.ts';
 import { LIBRARY_PATH, emptyLibrary, filesOf, relPath, type Library } from './core/library.ts';
 import { Builder, type BuilderProps } from './editor/Builder.tsx';
 import { renameComponent, renameInLibrary } from './editor/ops.ts';
-import { reducer, initial, onCanvas } from './editor/store.ts';
+import { reducer, initial, onCanvas, newEntriesPref } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
 import { Inspector, duplicateOffset } from './editor/Inspector.tsx';
 import { replicate, type Offset } from './editor/ops.ts';
 import { Problems } from './editor/Problems.tsx';
-import { removeSelected, round3 } from './editor/ops.ts';
+import { groupSelection, removeSelected, round3, ungroupSelection } from './editor/ops.ts';
 import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
 import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
@@ -231,7 +231,13 @@ export function App() {
         e.preventDefault();
         const cs = onCanvas(sel), o = duplicateOffset(skin, cs, lib);
         const made = replicate(structuredClone(skin), cs, [o]);
-        dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o]); }, sel: made });
+        const fresh = newEntriesPref.get();
+        dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o], false, fresh); }, sel: made });
+      }
+      else if (mod && e.key.toLowerCase() === 'g' && onCanvas(sel).length > (e.shiftKey ? 0 : 1)) {
+        e.preventDefault();
+        const cs = onCanvas(sel);
+        dispatch({ type: 'edit', fn: d => (e.shiftKey ? ungroupSelection(d, cs) : groupSelection(d, cs)) });
       }
       else if (mod && e.key.toLowerCase() === 'a' && skin) {
         e.preventDefault();

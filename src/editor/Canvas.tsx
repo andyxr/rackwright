@@ -3,12 +3,13 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch
 import type { Skin, Widget, Kind } from '../core/types.ts';
 import { HP_MM, PANEL_H, footprint } from '../core/check.ts';
 import { LIGHT_MM, componentDef, lightSize } from '../core/components.ts';
-import { onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
+import { focusLabelText, onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
 import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
-import { addWidget, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { addLabel, addWidget, bounds, expandToGroups, groupIndexOf, groupMembers, groupsOf, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { measureLabel } from './measure.ts';
 import type { Label } from '../core/types.ts';
 
 export interface Show { grid: boolean; labels: boolean; artwork: boolean }
@@ -34,6 +35,8 @@ interface Props {
 export const DND_TYPE = 'application/x-rack-component';
 /** An interface element dragged from the inspector: { t, id, index }. */
 export const ENTRY_DND = 'application/x-skin-entry';
+/** A new text label dragged from the palette. */
+export const LABEL_DND = 'application/x-skin-label';
 
 export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -95,12 +98,16 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     e.stopPropagation();
     const cur = onCanvas(sel);
     let next: CanvasSel[] = cur;
+    // A click takes the item's whole group; alt-click takes just the item.
+    const hit: CanvasSel[] = e.altKey ? [{ kind, i }] : expandToGroups(skin, [{ kind, i }]);
     if (e.shiftKey || e.ctrlKey) {
-      next = isSel(kind, i) ? cur.filter(s => !(s.kind === kind && s.i === i)) : [...cur, { kind, i }];
+      next = isSel(kind, i)
+        ? cur.filter(s => !hit.some(h => h.kind === s.kind && h.i === s.i))
+        : [...cur, ...hit.filter(h => !isSel(h.kind, h.i))];
       dispatch({ type: 'select', sel: next });
       return;
     }
-    if (!isSel(kind, i)) next = [{ kind, i }];
+    if (!isSel(kind, i)) next = hit;
     if (next.length !== sel.length || !isSel(kind, i)) dispatch({ type: 'select', sel: next });
     // Labels tied to a moving widget (label.for) move with it.
     const keys = new Set(next.filter(s => s.kind === 'widget').map(s => widgetKey(skin.widgets[s.i])));
@@ -181,7 +188,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
     if (d.mode === 'marquee') {
       setMarquee(null);
       if (!d.moved) { if (!d.add) dispatch({ type: 'select', sel: [] }); return; }
-      const found = hits(rectOf(d, toMm(e)));
+      const found = expandToGroups(skin, hits(rectOf(d, toMm(e))));
       const base = d.add ? onCanvas(sel) : [];
       dispatch({ type: 'select', sel: [...base, ...found.filter(f => !base.some(b => b.kind === f.kind && b.i === f.i))] });
       return;
@@ -190,6 +197,13 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
   };
 
   const onDrop = (e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes(LABEL_DND)) {
+      e.preventDefault();
+      const p = toMm(e);
+      focusLabelText.pending = true;
+      dispatch({ type: 'edit', fn: d => { addLabel(d, snapV(p.x), snapV(p.y)); }, sel: [{ kind: 'label', i: skin.labels?.length ?? 0 }] });
+      return;
+    }
     const entry = e.dataTransfer.getData(ENTRY_DND);
     if (entry) {
       e.preventDefault();
@@ -223,7 +237,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
-      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE) || e.dataTransfer.types.includes(ENTRY_DND)) e.preventDefault(); }}
+      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE) || e.dataTransfer.types.includes(ENTRY_DND) || e.dataTransfer.types.includes(LABEL_DND)) e.preventDefault(); }}
       onDrop={onDrop}
     >
       <svg width="100%" height="100%">
@@ -238,11 +252,29 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [] 
           {show.labels && (skin.labels ?? []).map((l, i) => (
             <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} onDown={startItem('label', i)} />
           ))}
+          <GroupBoxes skin={skin} sel={onCanvas(sel)} />
           {marquee && <rect className="marquee" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} strokeWidth={1 / view.s} />}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
       </svg>
     </div>
+  );
+}
+
+// A dashed box around each group with a selected member.
+function GroupBoxes({ skin, sel }: { skin: Skin; sel: CanvasSel[] }) {
+  const { lib } = useContext(CustomCtx);
+  if (!groupsOf(skin).length) return null;
+  const touched = [...new Set(sel.map(s => groupIndexOf(skin, s)).filter(gi => gi >= 0))];
+  return (
+    <g pointerEvents="none">
+      {touched.map(gi => {
+        const b = bounds(skin, groupMembers(skin, gi), lib, measureLabel);
+        if (!b) return null;
+        const pad = 1;
+        return <rect key={gi} className="groupbox" x={b.x0 - pad} y={b.y0 - pad} width={b.x1 - b.x0 + 2 * pad} height={b.y1 - b.y0 + 2 * pad} strokeWidth={1.5} />;
+      })}
+    </g>
   );
 }
 
