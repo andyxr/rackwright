@@ -8,7 +8,7 @@ import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
-import { addLabel, addWidget, bounds, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
 import type { Label } from '../core/types.ts';
 
@@ -17,7 +17,8 @@ interface View { tx: number; ty: number; s: number }
 type Drag =
   | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[] }
   | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean }
-  | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean };
+  | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean }
+  | { mode: 'resize'; i: number; handle: Handle; box: { x: number; y: number; w: number; h: number }; moved: boolean };
 
 interface Rect { x0: number; y0: number; x1: number; y1: number }
 
@@ -39,6 +40,8 @@ export const DND_TYPE = 'application/x-rack-component';
 export const ENTRY_DND = 'application/x-skin-entry';
 /** A new text label dragged from the palette. */
 export const LABEL_DND = 'application/x-skin-label';
+/** A new display dragged from the palette. */
+export const DISPLAY_DND = 'application/x-skin-display';
 
 export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [], keyFirst = false }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -135,6 +138,16 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     dispatch({ type: 'checkpoint' });
   };
 
+  // A display's resize handle: drags that edge or corner, the opposite ones stay put.
+  const startResize = (i: number, handle: Handle) => (e: RPE) => {
+    if (e.button !== 0 || space.current) return;
+    e.stopPropagation();
+    const w = skin.widgets[i];
+    drag.current = { mode: 'resize', i, handle, box: { x: w.x, y: w.y, w: w.w ?? 0, h: w.h ?? 0 }, moved: false };
+    wrap.current!.setPointerCapture(e.pointerId);
+    dispatch({ type: 'checkpoint' });
+  };
+
   // Background: middle button or space+left pans; left drags a selection rectangle; a plain click deselects.
   const onDown = (e: RPE) => {
     if (e.button === 1 || (e.button === 0 && space.current)) {
@@ -178,6 +191,13 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       setView(v => ({ ...v, tx: d.tx + dx, ty: d.ty + dy }));
       return;
     }
+    if (d.mode === 'resize') {
+      const p = toMm(e);
+      d.moved = true;
+      const b = resizeBox(d.box, d.handle, { x: snapV(p.x), y: snapV(p.y) }, W, PANEL_H, Math.max(grid, 1));
+      dispatch({ type: 'edit', history: false, fn: draft => { Object.assign(draft.widgets[d.i], b); } });
+      return;
+    }
     const p = toMm(e);
     const dx = snapV(d.ax + p.x - d.sx) - d.ax, dy = snapV(d.ay + p.y - d.sy) - d.ay;
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.s < 3) return;
@@ -204,9 +224,9 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       dispatch({ type: 'select', sel: [...base, ...found.filter(f => !base.some(b => b.kind === f.kind && b.i === f.i))] });
       return;
     }
-    if (d.mode === 'move' && !d.moved) {
+    if ((d.mode === 'move' || d.mode === 'resize') && !d.moved) {
       dispatch({ type: 'dropCheckpoint' });
-      if (d.hit) {
+      if (d.mode === 'move' && d.hit) {
         const cur = onCanvas(sel);
         const front = cur.filter(s => d.hit!.some(h => h.kind === s.kind && h.i === s.i));
         if (front.length) dispatch({ type: 'select', sel: [...front, ...cur.filter(s => !front.includes(s))] });
@@ -220,6 +240,12 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       const p = toMm(e);
       focusLabelText.pending = true;
       dispatch({ type: 'edit', fn: d => { addLabel(d, snapV(p.x), snapV(p.y)); }, sel: [{ kind: 'label', i: skin.labels?.length ?? 0 }] });
+      return;
+    }
+    if (e.dataTransfer.types.includes(DISPLAY_DND)) {
+      e.preventDefault();
+      const p = toMm(e);
+      dispatch({ type: 'edit', fn: d => { addDisplay(d, snapV(p.x), snapV(p.y), d.module.hp * HP_MM, PANEL_H); }, sel: [{ kind: 'widget', i: skin.widgets.length }] });
       return;
     }
     const entry = e.dataTransfer.getData(ENTRY_DND);
@@ -255,7 +281,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
-      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE) || e.dataTransfer.types.includes(ENTRY_DND) || e.dataTransfer.types.includes(LABEL_DND)) e.preventDefault(); }}
+      onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE) || e.dataTransfer.types.includes(ENTRY_DND) || e.dataTransfer.types.includes(LABEL_DND) || e.dataTransfer.types.includes(DISPLAY_DND)) e.preventDefault(); }}
       onDrop={onDrop}
     >
       <svg width="100%" height="100%">
@@ -272,6 +298,20 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
           ))}
           <GroupBoxes skin={skin} sel={onCanvas(sel)} keyUnit={keyUnit} />
           {marquee && <rect className="marquee" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} strokeWidth={1 / view.s} />}
+          {(() => {
+            // Resize handles: only for a lone selected display.
+            const cs = onCanvas(sel);
+            const w = cs.length === 1 && cs[0].kind === 'widget' ? skin.widgets[cs[0].i] : undefined;
+            if (!w || w.type !== 'display') return null;
+            const s = 7 / view.s, x0 = w.x, y0 = w.y, x1 = w.x + (w.w ?? 0), y1 = w.y + (w.h ?? 0);
+            const at = (h: Handle) => ({ x: h.includes('w') ? x0 : h.includes('e') ? x1 : (x0 + x1) / 2, y: h.includes('n') ? y0 : h.includes('s') ? y1 : (y0 + y1) / 2 });
+            const cursor = (h: Handle) => (h === 'n' || h === 's' ? 'ns' : h === 'e' || h === 'w' ? 'ew' : h === 'nw' || h === 'se' ? 'nwse' : 'nesw') + '-resize';
+            return HANDLES.map(h => {
+              const p = at(h);
+              return <rect key={h} className="handle" x={p.x - s / 2} y={p.y - s / 2} width={s} height={s} strokeWidth={1 / view.s}
+                style={{ cursor: cursor(h) }} onPointerDown={startResize(cs[0].i, h)} />;
+            });
+          })()}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
       </svg>

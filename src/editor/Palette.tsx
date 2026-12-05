@@ -4,8 +4,8 @@ import { COMPONENTS, componentDef, type ComponentDef } from '../core/components.
 import type { Kind, Skin } from '../core/types.ts';
 import { HP_MM, PANEL_H } from '../core/check.ts';
 import { Glyph } from './Glyph.tsx';
-import { DND_TYPE, LABEL_DND } from './Canvas.tsx';
-import { addLabel, addWidget } from './ops.ts';
+import { DISPLAY_DND, DND_TYPE, LABEL_DND } from './Canvas.tsx';
+import { addDisplay, addLabel, addWidget } from './ops.ts';
 import { CustomCtx } from './custom.ts';
 import { kindsOf } from '../core/library.ts';
 import { focusLabelText, type Action } from './store.ts';
@@ -64,6 +64,21 @@ export function Palette({ skin, dispatch, onNewControl }: { skin: Skin; dispatch
             }}>
             <svg viewBox="-7 -7 14 14"><text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontSize={7} fontWeight={600} fill="currentColor">Aa</text></svg>
             <span>Label</span>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h3>Displays</h3>
+        <div className="tiles">
+          <div className="tile" title="A screen your module draws in code (drag onto the panel, or double-click)" draggable
+            onDragStart={e => e.dataTransfer.setData(DISPLAY_DND, '1')}
+            onDoubleClick={() => dispatch({
+              type: 'edit',
+              fn: d => { addDisplay(d, skin.module.hp * HP_MM / 2, PANEL_H / 2, skin.module.hp * HP_MM, PANEL_H); },
+              sel: [{ kind: 'widget', i: skin.widgets.length }],
+            })}>
+            <svg viewBox="-7 -7 14 14"><rect x={-6} y={-4} width={12} height={8} rx={0.8} fill="#05080f" stroke="currentColor" strokeWidth={0.8} /><path d="M-4 1 L-2 -1 L0 1.5 L2 -2 L4 0" fill="none" stroke="#6fd3ff" strokeWidth={0.8} /></svg>
+            <span>Display</span>
           </div>
         </div>
       </section>
