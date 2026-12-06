@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Skin } from '../src/core/types.ts';
 import {
   alignUnits, distributeUnits, expandToGroups, groupSelection, groupsOf, removeSelected, renameGroup, replicate,
-  ungroupSelection, units, deleteGroup, itemBox, addLabel, groupWidgets, widgetEntries,
+  ungroupSelection, units, deleteGroup, itemBox, addLabel, groupWidgets, widgetEntries, displayGroups,
 } from '../src/editor/ops.ts';
 
 function blank(): Skin {
@@ -137,4 +137,15 @@ test('widgetEntries: a widget maps back to its entry, a lit button also to its l
   assert.deepEqual(widgetEntries({ type: 'param', widget: 'VCVButton', id: 'C', x: 0, y: 0, light: { id: 'L', color: 'red' } } as Skin['widgets'][number]),
     [{ t: 'param', id: 'C' }, { t: 'light', id: 'L' }]);
   assert.deepEqual(widgetEntries({ type: 'display', widget: 'Screen', x: 0, y: 0, w: 10, h: 10 } as Skin['widgets'][number]), []);
+});
+
+test('displayGroups lists displays by id in first-seen order, with their widgets and classes', () => {
+  const d = blank();
+  const disp = (id: string, widget: string, index?: number) => ({ type: 'display' as const, widget, id, index, x: 0, y: 0, w: 10, h: 5 });
+  d.widgets.push(disp('LANE', 'LaneDisplay', 0), disp('DISPLAY_1', 'Display1Widget'), disp('LANE', 'LaneDisplay', 1));
+  assert.deepEqual(displayGroups(d), [
+    { id: 'LANE', widgets: [3, 5], classes: ['LaneDisplay'] },
+    { id: 'DISPLAY_1', widgets: [4], classes: ['Display1Widget'] },
+  ]);
+  assert.deepEqual(displayGroups(blank()), []);
 });
