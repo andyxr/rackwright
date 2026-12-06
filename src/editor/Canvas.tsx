@@ -4,11 +4,12 @@ import type { Skin, Widget, Kind } from '../core/types.ts';
 import { HP_MM, PANEL_H, footprint } from '../core/check.ts';
 import { LIGHT_MM, componentDef, lightSize } from '../core/components.ts';
 import { focusLabelText, onCanvas, type Action, type CanvasSel, type SelItem } from './store.ts';
+import { KINDS } from '../core/check.ts';
 import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
-import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
 import type { Label } from '../core/types.ts';
 
@@ -104,6 +105,12 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     return us.length > 1 ? us[0] : [];
   })();
   const isKey = (kind: CanvasSel['kind'], i: number) => keyUnit.some(s => s.kind === kind && s.i === i);
+  // Interface entries selected in the Interface list: their widgets are outlined in green.
+  const linked = new Set(sel.flatMap(s => {
+    if (s.kind !== 'group') return [];
+    const g = skin.interface[KINDS[s.t]][s.i];
+    return g ? groupWidgets(skin, s.t, g.id) : [];
+  }));
 
   const startItem = (kind: CanvasSel['kind'], i: number) => (e: RPE) => {
     if (e.button !== 0 || space.current) return; // let the background handler pan
@@ -291,7 +298,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
           {show.grid && <GridLines w={W} h={PANEL_H} grid={grid} scale={view.s} />}
           <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} />
           {skin.widgets.map((w, i) => (
-            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} onDown={startItem('widget', i)} px={1 / view.s} />
+            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} linked={linked.has(i)} onDown={startItem('widget', i)} px={1 / view.s} />
           ))}
           {show.labels && (skin.labels ?? []).map((l, i) => (
             <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} isKey={isKey('label', i)} onDown={startItem('label', i)} />
@@ -362,8 +369,8 @@ function GridLines({ w, h, grid, scale }: { w: number; h: number; grid: number; 
   );
 }
 
-function WidgetView({ w, skin, assets, selected, isKey, onDown, px }: {
-  w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; isKey?: boolean; onDown: (e: RPE) => void; px: number;
+function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px }: {
+  w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; isKey?: boolean; linked?: boolean; onDown: (e: RPE) => void; px: number;
 }) {
   const box = 'selbox' + (isKey ? ' key' : '');
   const { lib } = useContext(CustomCtx);
@@ -375,6 +382,7 @@ function WidgetView({ w, skin, assets, selected, isKey, onDown, px }: {
           ? <image href={pv} x={w.x} y={w.y} width={w.w} height={w.h} preserveAspectRatio="none" />
           : <rect x={w.x} y={w.y} width={w.w} height={w.h} fill="#05080fdd" stroke="#3b5470" strokeWidth={0.2} />}
         {!pv && <text x={w.x + 1} y={w.y + 2.5} fontSize={2} fill="#7f93ad">{w.widget}{w.index !== undefined ? ' ' + w.index : ''}</text>}
+        {linked && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className="linkbox" strokeWidth={2 * px} />}
         {selected && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className={box} strokeWidth={(isKey ? 3 : 2) * px} />}
       </g>
     );
@@ -384,7 +392,13 @@ function WidgetView({ w, skin, assets, selected, isKey, onDown, px }: {
   return (
     <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
       <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
-      {selected && <circle r={(w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2 + 0.5} className={box} strokeWidth={(isKey ? 3 : 2) * px} />}
+      {(selected || linked) && (() => {
+        const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2 + 0.5;
+        return <>
+          {linked && <circle r={r} className="linkbox" strokeWidth={2 * px} />}
+          {selected && <circle r={r} className={box} strokeWidth={(isKey ? 3 : 2) * px} />}
+        </>;
+      })()}
     </g>
   );
 }
