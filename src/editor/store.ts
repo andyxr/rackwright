@@ -19,6 +19,12 @@ export const alignToFirstPref = {
   set(v: boolean) { try { localStorage.setItem('rse.alignToFirst', v ? '1' : '0'); } catch { /* private mode */ } },
 };
 
+/** The problems panel under the canvas is folded down to its summary line. Remembered. */
+export const problemsCollapsedPref = {
+  get(): boolean { try { return localStorage.getItem('rse.problemsCollapsed') === '1'; } catch { return false; } },
+  set(v: boolean) { try { localStorage.setItem('rse.problemsCollapsed', v ? '1' : '0'); } catch { /* private mode */ } },
+};
+
 /** UI theme: Platinum light or dark. Applied as data-theme on <html>; VCV components keep their own colours. Remembered. */
 export type UiTheme = 'light' | 'dark';
 export const themePref = {
