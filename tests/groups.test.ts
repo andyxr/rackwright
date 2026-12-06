@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Skin } from '../src/core/types.ts';
 import {
   alignUnits, distributeUnits, expandToGroups, groupSelection, groupsOf, removeSelected, renameGroup, replicate,
-  ungroupSelection, units, deleteGroup, itemBox, addLabel,
+  ungroupSelection, units, deleteGroup, itemBox, addLabel, groupWidgets, widgetEntries,
 } from '../src/editor/ops.ts';
 
 function blank(): Skin {
@@ -118,4 +118,23 @@ test('align to first selected: the first unit stays, the others line up with it'
   alignUnits(d, [W(0), W(1), W(2)], 'top', { w: 101.6, h: 128.5 }, null, undefined, true);
   assert.equal(d.widgets[0].y, 10);                                 // A first now: it stays
   assert.deepEqual([d.widgets[1].y, d.widgets[2].y], [10, 40]);     // group moved as one
+});
+
+test('groupWidgets finds every widget placed for an interface entry, lit buttons included for lights', () => {
+  const d = blank();
+  d.interface.params[0].count = 2;
+  d.interface.lights.push({ id: 'L' });
+  d.widgets.push({ type: 'param', widget: 'Trimpot', id: 'A', index: 1, x: 30, y: 10 });
+  d.widgets.push({ type: 'param', widget: 'VCVButton', id: 'C', x: 40, y: 40, light: { id: 'L', color: 'red' } } as Skin['widgets'][number]);
+  d.widgets.push({ type: 'light', widget: 'MediumLight', id: 'L', x: 45, y: 45 });
+  assert.deepEqual(groupWidgets(d, 'param', 'A'), [0, 3]);
+  assert.deepEqual(groupWidgets(d, 'light', 'L'), [4, 5]);
+  assert.deepEqual(groupWidgets(d, 'input', 'A'), []);
+});
+
+test('widgetEntries: a widget maps back to its entry, a lit button also to its light, a display to none', () => {
+  assert.deepEqual(widgetEntries({ type: 'param', widget: 'Trimpot', id: 'A', index: 1, x: 0, y: 0 }), [{ t: 'param', id: 'A' }]);
+  assert.deepEqual(widgetEntries({ type: 'param', widget: 'VCVButton', id: 'C', x: 0, y: 0, light: { id: 'L', color: 'red' } } as Skin['widgets'][number]),
+    [{ t: 'param', id: 'C' }, { t: 'light', id: 'L' }]);
+  assert.deepEqual(widgetEntries({ type: 'display', widget: 'Screen', x: 0, y: 0, w: 10, h: 10 } as Skin['widgets'][number]), []);
 });

@@ -15,7 +15,7 @@
   --os8-track: #cccccc; --os8-thumb: #b9b9d9;
   --os8-primary: linear-gradient(to bottom, #6f89c9, #2a4ea0); --os8-primary-down: linear-gradient(to bottom, #2a4ea0, #1f3d85);
   --os8-primary-edge: #16307a; --os8-primary-light: #98a9d4;
-  --os8-drop: var(--os8-drop); --os8-backdrop: #0000001a; --os8-checker: #bbbbbb; --os8-key: var(--os8-key);
+  --os8-drop: 2px 2px 0 rgba(0, 0, 0, .35); --os8-backdrop: #0000001a; --os8-checker: #bbbbbb; --os8-key: #ff7a00; --os8-linked: #c4efc4; --os8-linked-edge: #2f9e3f;
 
   --bg: var(--os8-desktop); --panel: var(--os8-platinum); --line: #aaaaaa; --text: #1a1a1a; --dim: #555555; --accent: #2a4ea0;
   --error: #c00000; --warn: #9a5a00; --ok: #1d7a1d;
@@ -40,7 +40,7 @@
   --os8-field: #232323; --os8-emboss: 0 1px 0 rgba(0, 0, 0, .6); --os8-focus: #7f9ae0;
   --os8-track: #2a2a2a; --os8-thumb: #5a5a7e;
   --os8-primary-edge: #0e1f52; --os8-primary-light: #8094cc;
-  --os8-drop: 2px 2px 0 rgba(0, 0, 0, .6); --os8-backdrop: #00000055; --os8-checker: #555555;
+  --os8-drop: 2px 2px 0 rgba(0, 0, 0, .6); --os8-backdrop: #00000055; --os8-checker: #555555; --os8-linked: #2c5333; --os8-linked-edge: #4fc45f;
 
   --line: #555555; --text: #e4e4e4; --dim: #a0a0a8; --accent: #7f9ae0;
   --error: #ff6b6b; --warn: #e0a040; --ok: #5cc45c;
@@ -82,6 +82,8 @@ button.danger:hover:not(:disabled) { border-color: var(--error); color: var(--er
 .groups li { display: grid; grid-template-columns: 26px 1fr auto; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 3px; cursor: pointer; }
 .groups li:hover { background: var(--os8-hover); }
 .groups li.sel { background: var(--os8-select); }
+/* The entry of a widget selected on the canvas (the canvas outlines an entry's widgets in the same green). */
+.groups li.linked { background: var(--os8-linked); box-shadow: inset 0 0 0 1px var(--os8-linked-edge); }
 .groups li.frozen .gid::before { content: '🔒 '; font-size: 10px; }
 .groups li.divider, .groups li.none { display: block; cursor: default; color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border-top: 1px dashed var(--line); margin: 3px 0; padding-top: 2px; }
 .groups li.divider:hover, .groups li.none:hover { background: none; }
@@ -135,6 +137,8 @@ ul.summary li.warn { color: var(--warn); }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }
 .canvas .selbox { fill: none; stroke: var(--accent); }
 .canvas .selbox.key { stroke: var(--os8-key); }
+/* An interface entry picked in the Interface list: its widgets glow green. Drawn over the panel, so the same in both themes. */
+.canvas .linkbox { fill: #2fd04a33; stroke: #2fd04a; pointer-events: none; }
 .canvas .handle { fill: #fff; stroke: var(--accent); }
 .canvas text.label.sel.key { stroke: var(--os8-key); }
 .canvas .groupbox { fill: none; stroke: var(--accent); stroke-dasharray: 6 3; vector-effect: non-scaling-stroke; opacity: 0.8; }

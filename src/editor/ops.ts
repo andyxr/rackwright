@@ -242,6 +242,19 @@ export function placements(skin: Skin, t: Kind, id: string, count: number): numb
   return at;
 }
 
+/** Every widget placed for an interface group (any index), lit buttons included for lights. */
+export function groupWidgets(skin: Skin, t: Kind, id: string): number[] {
+  return skin.widgets.flatMap((w, wi) => ((w.type === t && w.id === id) || (t === 'light' && w.light?.id === id) ? [wi] : []));
+}
+
+/** The interface entries a widget is placed for: its own, plus the light of a lit button. Displays have none. */
+export function widgetEntries(w: Widget): { t: Kind; id: string }[] {
+  const out: { t: Kind; id: string }[] = [];
+  if (w.type !== 'display' && w.id) out.push({ t: w.type, id: w.id });
+  if (w.light?.id) out.push({ t: 'light', id: w.light.id });
+  return out;
+}
+
 export function defaultClass(t: Kind, g: Group): string {
   if (t === 'input' || t === 'output') return 'PJ301MPort';
   if (t === 'light') return 'MediumLight';
