@@ -68,6 +68,19 @@ export function addDisplay(d: Skin, x: number, y: number, panelW: number, panelH
   return d.widgets.length - 1;
 }
 
+/** The panel's displays by id, in the order they first appear: they aren't interface entries (no enum, nothing saved
+ *  in patches), so the Interface list shows them apart, from the widgets themselves. */
+export function displayGroups(skin: Skin): { id: string; widgets: number[]; classes: string[] }[] {
+  const out = new Map<string, { id: string; widgets: number[]; classes: string[] }>();
+  skin.widgets.forEach((w, i) => {
+    if (w.type !== 'display') return;
+    const g = out.get(w.id) ?? out.set(w.id, { id: w.id, widgets: [], classes: [] }).get(w.id)!;
+    g.widgets.push(i);
+    if (!g.classes.includes(w.widget)) g.classes.push(w.widget);
+  });
+  return [...out.values()];
+}
+
 /** Which edges a display resize handle moves: n/s top/bottom, w/e left/right. */
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];

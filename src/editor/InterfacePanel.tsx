@@ -3,7 +3,7 @@ import { useEffect, useRef, type Dispatch } from 'react';
 import type { Kind, Skin } from '../core/types.ts';
 import { KINDS } from '../core/check.ts';
 import type { Action, SelItem } from './store.ts';
-import { addGroup, enumOffsets, frozenCount, placements, widgetEntries } from './ops.ts';
+import { addGroup, displayGroups, enumOffsets, frozenCount, placements, widgetEntries } from './ops.ts';
 
 const TS: Kind[] = ['param', 'input', 'output', 'light'];
 const SUFFIX: Record<Kind, string> = { param: '_PARAM', input: '_INPUT', output: '_OUTPUT', light: '_LIGHT' };
@@ -15,7 +15,9 @@ export function InterfacePanel({ skin, sel, dispatch }: { skin: Skin; sel: SelIt
   // back to it, so canvas and list can't fight over what's selected.
   const linked = new Set(sel.flatMap(s => (s.kind === 'widget' && skin.widgets[s.i] ? widgetEntries(skin.widgets[s.i]) : []))
     .map(e => e.t + ':' + e.id));
+  for (const s of sel) if (s.kind === 'widget' && skin.widgets[s.i]?.type === 'display') linked.add('display:' + skin.widgets[s.i].id);
   const linkedKey = [...linked].join('|');
+  const displays = displayGroups(skin);
   const root = useRef<HTMLDivElement>(null);
   // Bring the first marked entry into view (scrolling only: no state changes).
   useEffect(() => { root.current?.querySelector('li.linked')?.scrollIntoView({ block: 'nearest' }); }, [linkedKey]);
@@ -53,6 +55,21 @@ export function InterfacePanel({ skin, sel, dispatch }: { skin: Skin; sel: SelIt
           </section>
         );
       })}
+      <section>
+        <h3 title="Screens the module draws in code. Not part of the saved interface: no enum, so no order to keep.">displays</h3>
+        <ol className="groups">
+          {displays.map(g => (
+            <li key={g.id} className={'display' + (linked.has('display:' + g.id) ? ' linked' : '')}
+              title={g.id + ': ' + g.classes.join(', ') + ' (click to select on the panel)'}
+              onClick={() => dispatch({ type: 'select', sel: g.widgets.map(i => ({ kind: 'widget' as const, i })) })}>
+              <span className="enum" aria-hidden>▭</span>
+              <span className="gid">{g.id}{g.widgets.length > 1 && <small> x{g.widgets.length}</small>}</span>
+              <small className="cls">{g.classes.join(', ')}</small>
+            </li>
+          ))}
+          {!displays.length && <li className="none">none: drag Display from the palette</li>}
+        </ol>
+      </section>
     </div>
   );
 }

@@ -90,6 +90,7 @@ button.danger:hover:not(:disabled) { border-color: var(--error); color: var(--er
 .groups .enum { color: var(--dim); font-family: var(--font-mono); font-size: 11px; text-align: right; }
 .groups .gid { font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .groups small { color: var(--dim); }
+.groups li.display .cls { font-family: var(--font-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; }
 .badge { font-size: 10px; color: var(--ok); }
 .badge.warn { color: var(--warn); }
 .places { list-style: none; margin: 0; padding: 0; font-size: 12px; }
