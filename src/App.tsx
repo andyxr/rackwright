@@ -5,7 +5,7 @@ import { makeLibraryValidator, makeValidator } from './core/validate.ts';
 import { LIBRARY_PATH, emptyLibrary, filesOf, relPath, type Library } from './core/library.ts';
 import { Builder, type BuilderProps } from './editor/Builder.tsx';
 import { renameComponent, renameInLibrary } from './editor/ops.ts';
-import { reducer, initial, onCanvas, newEntriesPref, alignToFirstPref } from './editor/store.ts';
+import { reducer, initial, onCanvas, newEntriesPref, alignToFirstPref, themePref, type UiTheme } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
@@ -54,6 +54,8 @@ export function App() {
   const [exporting, setExporting] = useState(false);
   const [alignToFirst, setAlignToFirstState] = useState(alignToFirstPref.get);
   const setAlignToFirst = (v: boolean) => { alignToFirstPref.set(v); setAlignToFirstState(v); };
+  const [uiTheme, setUiThemeState] = useState(themePref.get);
+  const setUiTheme = (v: UiTheme) => { themePref.set(v); themePref.apply(v); setUiThemeState(v); };
   const libRef = skin?.componentLibrary;
   useEffect(() => {
     if (source?.kind !== 'folder' || !source.dir) { setLibrary(null); setHome(false); return; }
@@ -292,6 +294,10 @@ export function App() {
           <label key={k} className="check"><input type="checkbox" checked={show[k]} onChange={() => toggle(k)} />{k}</label>
         ))}
         <span className="status">{status}</span>
+        <select value={uiTheme} onChange={e => setUiTheme(e.target.value as UiTheme)} title="Editor theme (components and artwork keep their colours)">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
       </header>
       {skin ? (
         <CustomCtx.Provider value={custom}>

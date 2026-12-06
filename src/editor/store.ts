@@ -19,6 +19,14 @@ export const alignToFirstPref = {
   set(v: boolean) { try { localStorage.setItem('rse.alignToFirst', v ? '1' : '0'); } catch { /* private mode */ } },
 };
 
+/** UI theme: Platinum light or dark. Applied as data-theme on <html>; VCV components keep their own colours. Remembered. */
+export type UiTheme = 'light' | 'dark';
+export const themePref = {
+  get(): UiTheme { try { return localStorage.getItem('rse.theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } },
+  set(v: UiTheme) { try { localStorage.setItem('rse.theme', v); } catch { /* private mode */ } },
+  apply(v: UiTheme) { document.documentElement.dataset.theme = v; },
+};
+
 /** Set when the UI adds a label, so the inspector focuses its text field once. */
 export const focusLabelText = { pending: false };
 export const onCanvas = (sel: SelItem[]) => sel.filter((s): s is CanvasSel => s.kind !== 'group');
