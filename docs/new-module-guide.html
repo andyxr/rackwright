@@ -134,6 +134,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
       <a class="pill fill" href="#align">Lining up artwork</a>
       <a class="pill" href="#layout">3 · Lay out</a>
       <a class="pill" href="#code">4–6 · Code &amp; build</a>
+      <a class="pill" href="#width">Changing the width</a>
       <a class="pill" href="#release">Release</a>
       <a class="pill" href="#checklist">Checklist</a>
     </nav>
@@ -183,15 +184,17 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <div class="tree">ljomi-systems/
 ├─ <span class="new">design/delay/Delay.skin.json</span>   <span class="dim">← the skin: open this in the editor</span>
 ├─ <span class="new">res/Delay.svg</span>                  <span class="dim">← panel artwork: copied from tools/templates/10hp.svg</span>
-├─ <span class="new">src/delay/Delay.cpp</span> …           <span class="dim">← the C++ files</span>
+├─ <span class="new">src/delay/Delay.cpp</span>            <span class="dim">← the module: you write process() here</span>
+├─ <span class="new">src/delay/DelaySkin.hpp</span>        <span class="dim">← generated from the skin by gen_skin: never edit it</span>
 ├─ <span class="new">docs/…</span>                         <span class="dim">← a docs page</span>
 ├─ plugin.json                    <span class="dim">← new entry added</span>
 └─ src/ (plugin registration)     <span class="dim">← new entry added</span></div>
-  <p style="margin-top:16px">The panel SVG is copied from the template for that width if there is one, otherwise it's a plain placeholder in the house colours. Either way it's already in millimetres.</p>
+  <p style="margin-top:16px">The panel SVG is copied from the template for that width (<code>tools/templates/3hp.svg</code> to <code>48hp.svg</code>, the Mac OS 8 platinum panels with the logo) if there is one, otherwise it's a plain placeholder in the house colours. Either way it's already in millimetres. <code>new_module</code> then runs <code>gen_skin</code> to write <code>DelaySkin.hpp</code>, lints the panel with <code>check_panel</code>, and prints the next steps. The skin starts with the title and the LJOMI SYSTEMS byline as labels, and the module widget adds Rack's screws in code (<code>brand::addScrews</code>), so neither goes in the artwork.</p>
   <div class="grid2">
     <div class="callout" style="margin:0"><strong>Naming</strong>The slug also names the C++ struct, so use only letters, digits and <code>_</code>: <code>TapeDelay</code> ✓, <code>Tape-Delay</code> ✗.</div>
     <div class="callout" style="margin:0"><strong>Try it first</strong>Add <code>--dry-run</code> to see what it would create without writing anything.</div>
   </div>
+  <p class="muted">Picked the wrong width? Until the module is released, <code>tools/set_hp.mjs</code> changes it: see <a href="#width">Changing the width</a>.</p>
 </section>
 
 <!-- STEP 2 -->
@@ -199,6 +202,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <div class="kicker"><b>2</b> Artwork</div>
   <h2>Draw the panel artwork</h2>
   <p>Edit <code>res/Delay.svg</code>, the module's own copy, in your usual tool. Leave <code>tools/templates/10hp.svg</code> alone: it's the starting point for every future 10&nbsp;HP module, so keep it to what they all share (background, border, logo). Changing a template doesn't affect modules already created.</p>
+  <div class="callout"><strong>Draw on a layer of your own</strong>The templates' root is in mm, but the original platinum drawing sits inside one group, <code>&lt;g id="mm-scale" transform="scale(0.338666667)"&gt;</code>, whose contents are still in Rack pixels. Leave that group alone and add your shapes outside it, in a new layer on top. In SVG-Edit, don't double-click into the group: inside it the x/y/w/h fields read in pixels, not mm.</div>
   <div class="grid2">
     <div class="dodont"><div class="no"><h4>✗ Don't edit</h4><code>tools/templates/10hp.svg</code><p class="muted" style="font-size:15px;margin:8px 0 0">Shared starting point for future modules.</p></div></div>
     <div class="dodont"><div class="yes"><h4>✓ Edit</h4><code>res/Delay.svg</code><p class="muted" style="font-size:15px;margin:8px 0 0">This module's panel. Only Delay uses it.</p></div></div>
@@ -211,10 +215,10 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     <figure style="margin:0"><p class="label">artwork off: controls and labels from the skin</p><div class="shot"><img src="img/panel-artwork-off.png" alt="The same panel with artwork switched off: jacks, knobs, lights and labels still drawn from the skin"></div></figure>
   </div>
   <div class="dodont" style="margin-top:20px">
-    <div class="yes"><h4>In the SVG</h4><ul><li>Background, border, screws area</li><li>Section panels, recessed wells, dividers</li><li>Logo and other flourishes</li></ul></div>
-    <div class="no"><h4>Not in the SVG</h4><ul><li>Text and labels: they're in the skin</li><li>Knobs, jacks, buttons, switches, lights</li><li>Displays' contents</li></ul></div>
+    <div class="yes"><h4>In the SVG</h4><ul><li>Background, border, clear space for the screws (top and bottom 5.08&nbsp;mm)</li><li>Section panels, recessed wells, dividers</li><li>Logo and other flourishes</li></ul></div>
+    <div class="no"><h4>Not in the SVG</h4><ul><li>Text and labels: they're in the skin</li><li>Knobs, jacks, buttons, switches, lights</li><li>Screws: <code>brand::addScrews</code> adds them</li><li>Displays' contents</li></ul></div>
   </div>
-  <p style="margin-top:16px"><code>node tools/check_panel.mjs res/Delay.svg</code> lints it.</p>
+  <p style="margin-top:16px"><code>node tools/check_panel.mjs res/Delay.svg</code> lints it for what Rack can't draw: text, embedded images, CSS styles, filters, masks, clones, patterns, and a viewBox that isn't in mm.</p>
 
   <h3>You don't have to finish it first</h3>
   <p>It works best to go back and forth:</p>
@@ -222,7 +226,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     <li><strong>Block out</strong> the background and the main zones.</li>
     <li><strong>Place the controls</strong> in the editor (step 3).</li>
     <li><strong>Add the detail</strong>: section panels, dividers and flourishes around where the controls ended up.</li>
-    <li><strong>Reopen the skin</strong> in the editor to see the new artwork. It reads the SVG when it loads the skin.</li>
+    <li><strong>Reload the artwork</strong> in the editor: the ↻ button next to the module dropdown reads the SVG (and display preview images) from disk again, without reloading the skin.</li>
   </ol>
 </section>
 
@@ -302,7 +306,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
 </svg></div>
     <figcaption>The same rectangle typed at x&nbsp;20, w&nbsp;12 in both files, meant to sit behind a control at X&nbsp;26 (dashed ring). The editor stretches the artwork over the panel whatever its viewBox, so a panel drawn in other units still <em>looks</em> right. But its coordinates don't match. <code>viewBox="0 0 150 379.43"</code> is Rack pixels: 15 per HP, 2.953 per mm. With that viewBox, a box at x&nbsp;=&nbsp;20 in the SVG editor sits at 6.77&nbsp;mm, not 20.</figcaption>
   </figure>
-  <div class="callout"><strong>Good news</strong>ljomi-systems' panel templates and <code>new_module</code>'s plain panel are already in mm, and <code>node tools/check_panel.mjs</code> warns about any panel whose viewBox isn't.</div>
+  <div class="callout"><strong>Good news</strong>ljomi-systems' panel templates and <code>new_module</code>'s plain panel are already in mm, and <code>node tools/check_panel.mjs</code> warns about any panel whose viewBox isn't. One catch in the templates: the platinum drawing inside the <code>mm-scale</code> group is the old pixel drawing scaled down, so draw outside that group (see <a href="#draw">step 2</a>).</div>
 
   <h3>Rule 2 · Know where a control's X/Y points</h3>
   <p>The inspector's X/Y is a control's <strong>centre</strong> for knobs, jacks, buttons, switches and lights (the same as Rack's <code>create*Centered</code>). For a display it's the <strong>top-left corner</strong>, with W and H its size.</p>
@@ -358,8 +362,8 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   </div>
   <p>And here are exactly those numbers typed into SVG-Edit, on the 10&nbsp;HP template that <code>new_module</code> copies. Note the x / y / w / h fields along the top:</p>
   <figure>
-    <div class="shot"><img src="img/svgedit-template.png" alt="SVG-Edit with the 10 HP ljomi-systems template open and a rectangle selected at x 4, y 94, w 32, h 12"></div>
-    <figcaption>SVG-Edit with the 10&nbsp;HP template. The selected rectangle reads x&nbsp;4, y&nbsp;94, w&nbsp;32, h&nbsp;12: the same numbers as the table, because the viewBox is in mm.</figcaption>
+    <div class="shot"><img src="img/svgedit-template.png" alt="SVG-Edit with the 10 HP Mac OS 8 ljomi-systems template open and a rectangle, drawn on its own layer, selected at x 4, y 94, w 32, h 12"></div>
+    <figcaption>SVG-Edit with the 10&nbsp;HP template and the rectangle on a layer of its own, outside <code>mm-scale</code>. It reads x&nbsp;4, y&nbsp;94, w&nbsp;32, h&nbsp;12: the same numbers as the table, because the viewBox is in mm.</figcaption>
   </figure>
   <div class="shot" style="max-width:820px"><img src="img/svgedit-toolbar.png" alt="Close-up of SVG-Edit's toolbar fields: x 4, y 94, w 32, h 12"></div>
 
@@ -387,7 +391,23 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     <li><strong>Pick round numbers</strong> for the zones and rows first, e.g. jacks at Y&nbsp;=&nbsp;100 and 112, columns every 10&nbsp;mm. Multiples of the editor's grid (0.5&nbsp;mm by default, set in the inspector with nothing selected) snap exactly.</li>
     <li><strong>Place the controls</strong> in the editor (they snap to the grid), or draw the boxes first and snap controls to their centres.</li>
     <li><strong>Type, don't drag.</strong> Read each control's X/Y off the inspector and type the box's x/y/width/height into the SVG editor's fields rather than dragging by eye.</li>
-    <li><strong>Check</strong> by reopening the skin in the editor with the grid on. Rack draws the same way.</li>
+    <li><strong>Check</strong> with the grid on after clicking ↻ (reload artwork) in the editor. Rack draws the same way.</li>
+  </ol>
+
+  <h3 id="export">Or line it up by eye · Export SVG…</h3>
+  <p>Typing numbers works for boxes. For anything freer, the editor's <strong>Export SVG…</strong> button saves <code>Delay-layout.svg</code>: the panel's size with its viewBox in mm, so it shares the artwork's coordinates. Tick what goes in; each is its own layer that Inkscape and SVG-Edit both list:</p>
+  <ul>
+    <li><strong>Controls</strong>: every knob, jack, button, light and display at its real size, drawn from the same SVGs Rack uses.</li>
+    <li><strong>Footprints and centres</strong>: a ring for each control's footprint, a cross at its centre, display outlines.</li>
+    <li><strong>Guide lines</strong>: dashed lines across the whole panel through every control centre and display edge. Hover one for its <code>x = …</code> / <code>y = …</code>.</li>
+    <li><strong>Labels</strong>: the skin's text, in your editor's fonts unless the theme fonts are installed.</li>
+    <li><strong>Panel artwork</strong> (off by default): your artwork as the bottom layer, copied in as editable shapes and not locked.</li>
+  </ul>
+  <ol class="steps">
+    <li><strong>Copy</strong>: open the export next to your panel SVG and copy everything in the layers you want (Inkscape: Edit › Select All in All Layers).</li>
+    <li><strong>Paste in place</strong> into a new layer on top of your panel (Inkscape: Edit › Paste In Place, Ctrl+Alt+V; SVG-Edit: Edit › Paste in Place). Paste in place keeps the coordinates, so everything lands exactly over the controls.</li>
+    <li><strong>Draw</strong> your wells, boxes and lines against the rings and guides, snapping to them.</li>
+    <li><strong>Delete that layer before you save</strong>, so it doesn't end up in the module. Re-export whenever you move controls.</li>
   </ol>
 
   <h3>Setting up SVG-Edit</h3>
@@ -438,30 +458,39 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <figure>
     <div class="shot">
       <img src="img/editor-select-jack.png" alt="rack-skin-editor with the Tracker example open and the CLOCK jack selected">
-      <span class="pin" style="left:7.3%;top:1.7%">1</span>
-      <span class="pin" style="left:39.5%;top:1.7%">2</span>
-      <span class="pin" style="left:6.9%;top:36%">3</span>
-      <span class="pin" style="left:17.6%;top:74.5%">4</span>
-      <span class="pin" style="left:92%;top:17.3%">5</span>
-      <span class="pin" style="left:16%;top:87.2%">6</span>
+      <span class="pin" style="left:9.4%;top:1.7%">1</span>
+      <span class="pin" style="left:53%;top:1.7%">2</span>
+      <span class="pin" style="left:6.9%;top:30%">3</span>
+      <span class="pin" style="left:18.75%;top:79%">4</span>
+      <span class="pin" style="left:91.9%;top:16.6%">5</span>
+      <span class="pin" style="left:29%;top:87.2%">6</span>
     </div>
     <figcaption>The editor with the Tracker example. The CLOCK jack (bottom left of the panel) is selected.</figcaption>
   </figure>
   <ol class="pins">
-    <li><i>1</i><span><strong>Open folder…</strong>: pick the plugin root. A dropdown beside the module name then lists every <code>*.skin.json</code>.</span></li>
-    <li><i>2</i><span><strong>artwork / labels / grid</strong>: toggles. Keep the grid on while lining things up.</span></li>
-    <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
+    <li><i>1</i><span><strong>Open folder…</strong>: pick the plugin root. A dropdown beside the module name then lists every <code>*.skin.json</code>, with ↻ next to it to reload the artwork from disk.</span></li>
+    <li><i>2</i><span><strong>artwork / labels / grid</strong>: toggles. Keep the grid on while lining things up. Further along: <strong>Export SVG…</strong> (<a href="#export">above</a>) and the Light/Dark switch for the editor itself.</span></li>
+    <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click, plus a <strong>Label</strong> tile for text and a <strong>Display</strong> tile for screens. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
     <li><i>4</i><span><strong>Canvas</strong>: your SVG behind, controls on top. Drag to move with grid snap, arrows nudge (shift for 10×), space+drag pans, wheel zooms.</span></li>
     <li><i>5</i><span><strong>Inspector X/Y</strong>: the numbers you copy into your SVG editor. Here: X&nbsp;10, Y&nbsp;120, the jack's centre.</span></li>
-    <li><i>6</i><span><strong>Problems</strong>: validation runs live. Click a problem to select the widget it's about.</span></li>
+    <li><i>6</i><span><strong>Problems</strong>: validation runs live. Click a problem to select the widget it's about; the triangle on the summary line folds the list away.</span></li>
   </ol>
   <div class="side">
     <div>
       <p>Drag in knobs, jacks and buttons, name them, set ranges and add labels, then <strong>Save</strong>. For your own jacks, knobs, switches or buttons, make them with <strong>+ New control…</strong> first. The builder walks you through type, artwork and size, colours, behaviour, and name, and saves into <code>res/components/</code> and <code>design/components.json</code>.</p>
       <p>With nothing selected, the inspector shows module settings, including the <strong>Grid (mm)</strong> your artwork should snap to as well.</p>
-      <div class="shot" style="max-width:700px"><img src="img/toolbar.png" alt="Editor toolbar: Open folder, Example, Save, Undo, Redo, Fit, artwork, labels, grid"></div>
+      <p>The <strong>Interface</strong> tab lists params, inputs, outputs and lights in enum order, plus the displays. Click an entry and its widgets are outlined in green on the panel; select widgets and their entries light up in the list.</p>
+      <div class="shot" style="max-width:700px"><img src="img/toolbar.png" alt="Editor toolbar: module name, reload artwork, Open folder, Example, Save, Export SVG, Undo, Redo, Fit, artwork, labels, grid"></div>
     </div>
     <figure style="margin:0"><div class="shot"><img src="img/insp-module.png" alt="Inspector with nothing selected: module name, HP, artwork, grid 0.5 mm, interface summary, publish"></div><figcaption>Nothing selected: module, grid and publish settings.</figcaption></figure>
+  </div>
+
+  <h3>Arranging</h3>
+  <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+    <div class="glass"><strong>Groups and alignment</strong><br><span class="muted">Ctrl+G groups the selection so it moves, nudges, duplicates and aligns as one (alt-click picks one item inside). The Arrange buttons align real edges: footprints, display boxes, label text. Tick <em>Align to first selected</em> to keep the first item (outlined in orange) still and line the rest up with it. One item or group aligns to the panel, so Centre puts it in the middle.</span></div>
+    <div class="glass"><strong>Duplicate and array</strong><br><span class="muted">Ctrl+D copies the selection to the right; Array makes a grid of copies with a live preview. With <em>Each copy is a new entry</em> on (the default), KNOB_1's copies become KNOB_2, KNOB_3, each with its own name and settings. Turn it off for one control repeated per lane: the copies become slots of one array.</span></div>
+    <div class="glass"><strong>Labels</strong><br><span class="muted">Drag <strong>Label</strong> from the palette, or select a control and click <strong>Add label</strong> to put one above it, tied to it so they move together. New labels copy the style most of your labels use.</span></div>
+    <div class="glass"><strong>Displays</strong><br><span class="muted">Drag <strong>Display</strong> in for a screen your module draws in code: a 30&nbsp;×&nbsp;15&nbsp;mm box with an id (<code>DISPLAY_1</code>) and a class (<code>Display1Widget</code>). Rename the class to the widget you'll write, resize it with its handles, and tick <em>Interactive</em> if it takes clicks. Displays aren't in the enums.</span></div>
   </div>
 </section>
 
@@ -472,13 +501,13 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <div class="grid3">
     <div class="glass">
       <div class="kicker"><b>4</b> Regenerate</div>
-      <p style="font-size:16px">After <em>every</em> save in the editor, from the <code>ljomi-systems</code> folder:</p>
+      <p style="font-size:16px">After <em>every</em> save in the editor, from the <code>ljomi-systems</code> folder. It rewrites <code>DelaySkin.hpp</code> and, from <code>design/components.json</code>, <code>src/common/CustomComponents.hpp</code>:</p>
       <pre style="font-size:13px;margin:0">node tools/gen_skin.mjs \
   design/delay/Delay.skin.json</pre>
     </div>
     <div class="glass">
       <div class="kicker"><b>5</b> Behaviour</div>
-      <p style="font-size:16px">In <code>src/delay/Delay.cpp</code>, write <code>process()</code>, plus a small <code>add&lt;Class&gt;()</code> method for any screens you added. Everything about the panel is already done for you.</p>
+      <p style="font-size:16px">In <code>src/delay/Delay.cpp</code>, write <code>process()</code>, plus one <code>add&lt;Class&gt;(int index, math::Rect box)</code> method on the module widget for each display class. Everything else about the panel is already done for you.</p>
     </div>
     <div class="glass">
       <div class="kicker"><b>6</b> Build &amp; try</div>
@@ -487,6 +516,31 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     </div>
   </div>
   <p>Repeat steps 3–6 as you go. Rack draws the panel the same way the editor does, so what lined up on the editor's grid lines up in Rack.</p>
+  <p>The display method for the editor's default class name looks like this (draw the frame with <code>brand::screen()</code> from <code>src/common/Brand.hpp</code>):</p>
+<pre><span class="c">// in DelayWidget, next to the constructor</span>
+void <span class="hl">addDisplay1Widget</span>(int index, math::Rect box) {
+	TapeDisplay* d = new TapeDisplay;
+	d-&gt;module = dynamic_cast&lt;Delay*&gt;(module); <span class="c">// null in the browser</span>
+	d-&gt;index = index;  <span class="c">// slot, for arrays of screens</span>
+	d-&gt;box = box;
+	addChild(d);
+}</pre>
+  <p class="muted"><code>gen_skin --check</code> writes nothing and exits 1 if the header is out of date: handy in tests.</p>
+</section>
+
+<!-- WIDTH -->
+<section class="frame" id="width">
+  <div class="kicker">Until the first release</div>
+  <h2>Changing the width</h2>
+  <p>A module's width lives in two files that have to agree: the skin (<code>module.hp</code>) and the panel SVG's root size and viewBox, which is what Rack sizes the module from. Don't edit either by hand. From the <code>ljomi-systems</code> folder:</p>
+<pre>node tools/set_hp.mjs <span class="hl">Delay</span> --hp=<span class="hl">12</span> --dry-run   <span class="c"># see what it would do</span>
+node tools/set_hp.mjs <span class="hl">Delay</span> --hp=<span class="hl">12</span></pre>
+  <p>It updates the skin and the panel, reruns <code>gen_skin</code>, and fixes the "N HP" note in <code>Delay.cpp</code>. The skin changed on disk, so if the editor has it open, open the folder again to pick up the new width.</p>
+  <div class="grid2">
+    <div class="glass"><strong>The artwork</strong><br><span class="muted">Still the untouched template? It's replaced by the template for the new width. Already drawn on? The root is resized (still in mm) and your drawing stays put, anchored at the left edge: widen or narrow the background yourself, or pass <code>--template</code> to start over from the new template (the old panel is kept as <code>design/delay/Delay-10hp.svg</code>).</span></div>
+    <div class="glass"><strong>The layout</strong><br><span class="muted">Controls, displays and labels keep their positions, except labels centred on the old panel (the title and byline), which move to the new centre. <code>--center</code> shifts everything by half the change instead, so the layout stays centred. Anything left off the panel is listed, and the editor's Problems panel shows the rest.</span></div>
+  </div>
+  <div class="callout"><strong>Only before the first release</strong><code>set_hp</code> refuses once any part of the interface is published: a released module changing width breaks users' racks.</div>
 </section>
 
 <!-- RELEASE -->
@@ -496,9 +550,9 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <ol class="steps">
     <li>In the editor, with nothing selected, click <strong>Mark interface as published</strong>.</li>
     <li>Run <code>gen_skin</code> again.</li>
-    <li>Bump the version in <code>plugin.json</code>.</li>
+    <li>Bump the version in <code>plugin.json</code> (a new module is a minor bump).</li>
   </ol>
-  <p>From then on, the controls that shipped are locked, so saved patches keep loading. You can still add new ones.</p>
+  <p>From then on, the controls that shipped are locked, so saved patches keep loading: <code>gen_skin</code> refuses to write if a published entry was renamed, resized, removed or reordered (the record is <code>design/delay/Delay.published.json</code>). You can still add new ones, and the width is fixed.</p>
 </section>
 
 <!-- CHECKLIST -->
@@ -507,15 +561,17 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <div class="bar" style="margin-top:0"></div>
   <ul class="check">
     <li>Edited <code>res/&lt;Module&gt;.svg</code>, not the template.</li>
+    <li>Drew in a layer of my own, outside the template's <code>mm-scale</code> group.</li>
     <li>Root reads <code>width="…mm" height="128.5mm" viewBox="0 0 … 128.5"</code>.</li>
     <li>Controls: box x = X − w/2, y = Y − h/2. Displays: box starts at X/Y.</li>
     <li>Rows and columns on round numbers that are multiples of the grid.</li>
     <li>Numbers typed into x/y/w/h fields, not dragged by eye.</li>
     <li>SVG-Edit: base unit px, snap 0.5, stroke ≈ 0.3.</li>
     <li>Inkscape: 1 user unit per mm, geometric bounding box.</li>
-    <li>No text and no controls in the SVG.</li>
+    <li>No text, controls or screws in the SVG.</li>
+    <li>Deleted the pasted Export SVG layer before saving.</li>
     <li>Ran <code>check_panel.mjs --fix</code> after saving.</li>
-    <li>Reopened the skin with the grid on to check.</li>
+    <li>Reloaded the artwork (↻) with the grid on to check.</li>
   </ul>
 </section>
 
