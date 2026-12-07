@@ -3,11 +3,13 @@
 //   node tools/validate.mjs <file.skin.json> [--against=<older.skin.json>]
 // --against checks the published prefix of the older file is unchanged (append-only rule).
 // The skin's componentLibrary (if set) is validated too, against schema/components.schema.json.
+// The artwork SVG (if found) is checked for things Rack draws differently, such as gradients with more than 2 stops.
 // Exit 1 on errors; warnings are printed but don't fail. Needs Node >= 22.18 (runs the .ts core directly).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeLibraryValidator, makeValidator } from '../src/core/validate.ts';
+import { checkArtwork } from '../src/core/artwork.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -33,6 +35,8 @@ if (typeof spec.componentLibrary === 'string') {
 }
 const { errors, warnings } = validate(spec, against ? read(against) : null, lib);
 errors.push(...libErrors);
+const art = typeof spec.artwork?.src === 'string' ? path.resolve(path.dirname(file), spec.artwork.src) : null;
+if (art && fs.existsSync(art)) warnings.push(...checkArtwork(fs.readFileSync(art, 'utf8')));
 for (const w of warnings) console.warn('warning: ' + w);
 for (const e of errors) console.error('error: ' + e);
 console.log(path.basename(file) + ': ' + (errors.length ? errors.length + ' error(s)' : 'ok') + ', ' + warnings.length + ' warning(s), ' + (spec.widgets?.length ?? 0) + ' widgets');

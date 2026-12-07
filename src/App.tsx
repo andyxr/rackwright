@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState
 import schema from '../schema/skin.schema.json';
 import libSchema from '../schema/components.schema.json';
 import { makeLibraryValidator, makeValidator } from './core/validate.ts';
+import { checkArtwork } from './core/artwork.ts';
 import { LIBRARY_PATH, emptyLibrary, filesOf, relPath, type Library } from './core/library.ts';
 import { Builder, type BuilderProps } from './editor/Builder.tsx';
 import { renameComponent, renameInLibrary } from './editor/ops.ts';
@@ -124,13 +125,24 @@ export function App() {
   const groupSelected = sel.some(s => s.kind === 'group');
   useEffect(() => { if (groupSelected) setTab('interface'); }, [groupSelected]);
 
+  // Warnings about the artwork SVG itself (things Rack draws differently from the browser).
+  const artUrl = skin ? assets[skin.artwork.src] : undefined;
+  const [artWarnings, setArtWarnings] = useState<string[]>([]);
+  useEffect(() => {
+    if (!artUrl) { setArtWarnings([]); return; }
+    let live = true;
+    fetch(artUrl).then(r => r.text()).then(t => { if (live) setArtWarnings(checkArtwork(t)); }, () => { if (live) setArtWarnings([]); });
+    return () => { live = false; };
+  }, [artUrl]);
+
   const deferred = useDeferredValue(skin);
   const result = useMemo(() => {
     if (!deferred) return null;
     const libOk = library && !library.errors.length;
     const r = validate(deferred, null, libOk ? library.data : null);
-    return library?.errors.length ? { ...r, errors: [...r.errors, ...library.errors] } : r;
-  }, [deferred, library]);
+    const out = artWarnings.length ? { ...r, warnings: [...r.warnings, ...artWarnings] } : r;
+    return library?.errors.length ? { ...out, errors: [...out.errors, ...library.errors] } : out;
+  }, [deferred, library, artWarnings]);
 
   // Resolve artwork and display previews against wherever the skin came from.
   const refs = useMemo(() => (skin ? [skin.artwork.src, ...skin.widgets.flatMap(w => (w.preview ? [w.preview] : []))] : []), [skin]);
