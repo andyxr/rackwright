@@ -17,6 +17,7 @@ import { groupSelection, removeSelected, round3, ungroupSelection } from './edit
 import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
 import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
+import { RefreshCw } from 'lucide-react';
 
 const validate = makeValidator(schema);
 const validateLibrary = makeLibraryValidator(libSchema);
@@ -29,6 +30,7 @@ export function App() {
   const { skin, source, sel, dirty } = state;
   const [show, setShow] = useState<Show>({ grid: true, labels: true, artwork: true });
   const [assets, setAssets] = useState<Record<string, string | undefined>>({});
+  const [artVersion, setArtVersion] = useState(0); // bumped by the reload button: re-reads the artwork from disk
   const [fitKey, setFitKey] = useState(0);
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState<'components' | 'interface'>('components');
@@ -137,13 +139,17 @@ export function App() {
     if (!source) return;
     let live = true;
     const made: string[] = [];
-    Promise.all(refs.map(async r => [r, await io.assetUrl(source, r)] as const)).then(pairs => {
+    Promise.all(refs.map(async r => {
+      const u = await io.assetUrl(source, r);
+      // Blob URLs are fresh on every read; the example's are plain URLs, so bust the browser cache on a reload.
+      return [r, artVersion && u && !u.startsWith('blob:') ? u + (u.includes('?') ? '&' : '?') + 'v=' + artVersion : u] as const;
+    })).then(pairs => {
       pairs.forEach(([, u]) => u?.startsWith('blob:') && made.push(u));
       if (live) setAssets(Object.fromEntries(pairs));
     });
     return () => { live = false; made.forEach(u => URL.revokeObjectURL(u)); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, refsKey]);
+  }, [source, refsKey, artVersion]);
 
   useEffect(() => { setFitKey(k => k + 1); }, [state.loadCount]);
 
@@ -279,6 +285,10 @@ export function App() {
           <select value={source.name} onChange={e => switchSkin(e.target.value)}>
             {source.siblings.map(n => <option key={n}>{n}</option>)}
           </select>
+        )}
+        {skin && (
+          <button className="icon" onClick={() => { setArtVersion(v => v + 1); setStatus('Reloaded the artwork'); }}
+            title="Reload the artwork SVG from disk" aria-label="Reload artwork"><RefreshCw size={16} strokeWidth={1.75} /></button>
         )}
         <span className="sep" />
         <button onClick={openFolder} disabled={!io.canUseFolders()} title={io.canUseFolders() ? 'Open a folder containing *.skin.json' : 'Needs Chrome or Edge'}>Open folder…</button>
