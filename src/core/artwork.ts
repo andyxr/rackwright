@@ -11,6 +11,13 @@ export function checkArtwork(svg: string): string[] {
       color: attr(s[1], 'stop-color') ?? style(s[1], 'stop-color') ?? '#000000',
       offset: offsetOf(attr(s[1], 'offset')),
     }));
+    const units = attr(m[2], 'gradientUnits');
+    if (units !== 'userSpaceOnUse') {
+      const bare = ['x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy'].filter(k => /^\s*[-+]?[\d.]+(e[-+]?\d+)?\s*$/i.test(attr(m[2], k) ?? 'x'));
+      // Rack's nanosvg reads bare numbers as user-space coordinates even in objectBoundingBox mode, so x2="1" means 1 mm, not the shape's width.
+      if (bare.length) warnings.push('artwork: ' + m[1] + ' gradient ' + (id ? '#' + id : '(no id)') + ' gives ' + bare.join(', ') +
+        ' as plain numbers; Rack reads those as absolute positions, not fractions of the shape. Use percentages (e.g. x2="100%")');
+    }
     if (stops.length <= 2) continue;
     // Rack (src/window/Svg.cpp) hands NanoVG a two-colour gradient: stops[0] and stops[n-1], at the ends.
     const first = stops[0], last = stops[stops.length - 1];
