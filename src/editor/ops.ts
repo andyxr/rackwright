@@ -419,6 +419,125 @@ function replicateWith(d: Skin, sel: CanvasSel[], offsets: Offset[], numberLabel
   return out;
 }
 
+// ---- Copy / paste. A clip is self-contained: the widgets and labels, the interface entries and theme colours and fonts
+// they use, and their editor groups, so it pastes into the same skin or another one with every attribute kept.
+
+export interface Clip {
+  widgets: Widget[];
+  labels: Label[];                       // label.for still names the source widget (a key in widgets)
+  entries: { t: Kind; g: Group }[];      // the source's interface entries the widgets are placed for
+  groups: Groups;                        // widget keys, and "label:<index into labels>"
+  colors: Record<string, string>;        // theme colours referenced as "@name"
+  fonts: Record<string, string>;         // theme fonts referenced by key
+  step: Offset;                          // a paste back into the source moves this far each time
+}
+
+/** Copies canvas items, plus labels tied to a copied widget (as duplicate does). Null when nothing is selected. */
+export function copyItems(skin: Skin, sel: CanvasSel[], step: Offset): Clip | null {
+  const wi = [...new Set(sel.filter(s => s.kind === 'widget').map(s => s.i))].sort((a, b) => a - b);
+  const keys = new Set(wi.map(i => widgetKey(skin.widgets[i])));
+  const selL = new Set(sel.filter(s => s.kind === 'label').map(s => s.i));
+  const li = (skin.labels ?? []).flatMap((l, i) => (selL.has(i) || keys.has(labelTarget(l) ?? '') ? [i] : []));
+  if (!wi.length && !li.length) return null;
+  const widgets = wi.map(i => structuredClone(skin.widgets[i]));
+  const labels = li.map(i => structuredClone(skin.labels![i]));
+  const entries: Clip['entries'] = [];
+  for (const w of widgets) for (const { t, id } of widgetEntries(w)) {
+    const g = skin.interface[KINDS[t]].find(g => g.id === id);
+    if (g && !entries.some(e => e.t === t && e.g.id === id)) entries.push({ t, g: structuredClone(g) });
+  }
+  const colors: Record<string, string> = {}, fonts: Record<string, string> = {};
+  const useColor = (c?: string) => { const v = c?.startsWith('@') ? skin.theme?.colors?.[c.slice(1)] : undefined; if (v !== undefined) colors[c!.slice(1)] = v; };
+  for (const w of widgets) { useColor(w.color); useColor(w.light?.color); }
+  for (const l of labels) { useColor(l.color); if (l.font && skin.theme?.fonts?.[l.font] !== undefined) fonts[l.font] = skin.theme.fonts[l.font]; }
+  const labelRef = new Map(li.map((i, k) => ['label:' + i, 'label:' + k]));
+  const groups = groupsOf(skin).map(g => g.flatMap(r => (keys.has(r) ? [r] : labelRef.has(r) ? [labelRef.get(r)!] : []))).filter(g => g.length > 1);
+  return { widgets, labels, entries, groups, colors, fonts, step };
+}
+
+/**
+ * Pastes a clip, moved by (dx, dy) and then, if it would stick out, shifted to fit the panel width (panelW mm). Each
+ * control keeps its interface entry where it can: the same entry when the skin has it unplaced and alike (config,
+ * description, name), the source's entry when the skin has no entry by that id, else a new entry cloned from it
+ * (as duplicate's "new entries"). Missing theme colours and fonts come along; existing ones are left as they are.
+ * Returns the pasted items and the entries it added.
+ */
+export function pasteClip(d: Skin, clip: Clip, dx: number, dy: number, panelW = Infinity): { sel: CanvasSel[]; added: string[] } {
+  const right = Math.max(...clip.widgets.map(w => w.x + (w.type === 'display' ? w.w ?? 0 : 0) + dx), ...clip.labels.map(l => l.x + dx));
+  const left = Math.min(...clip.widgets.map(w => w.x + dx), ...clip.labels.map(l => l.x + dx));
+  if (right > panelW) dx -= Math.min(right - panelW, Math.max(0, left));
+  const added: string[] = [];
+  const src = (t: Kind, id: string) => clip.entries.find(e => e.t === t && e.g.id === id)?.g;
+  const alike = (a: Group, b: Group, i: number) => entryName(a, i) === entryName(b, i) && a.description === b.description
+    && JSON.stringify(a.config ?? null) === JSON.stringify(b.config ?? null);
+  const alloc = (t: Kind, id: string, index: number, want?: string): { id: string; index: number } => {
+    const from = src(t, id);
+    if (!from) return { id, index }; // dangling reference: paste it as is, the validator reports it
+    const list = d.interface[KINDS[t]];
+    const have = list.find(g => g.id === id);
+    if (!have) {
+      list.push(structuredClone(from));
+      added.push(KINDS[t] + '.' + id);
+      return { id, index };
+    }
+    if (index < (have.count ?? 1) && placements(d, t, id, have.count ?? 1)[index] < 0 && alike(have, from, index)) return { id, index };
+    const nid = want && !list.some(o => o.id === want) ? want : nextId(d, id);
+    const ng: Group = structuredClone(from);
+    ng.id = nid;
+    delete ng.count;
+    if (ng.names) { ng.name = ng.names[index] ?? humanize(nid); delete ng.names; }
+    else if (!ng.name || ng.name === humanize(from.id) || /\{[ni]\}/.test(ng.name)) ng.name = humanize(nid);
+    list.push(ng);
+    added.push(KINDS[t] + '.' + nid);
+    return { id: nid, index: 0 };
+  };
+
+  const out: CanvasSel[] = [];
+  const map = new Map<string, string>();
+  for (const w of clip.widgets) {
+    const n: Widget = structuredClone(w);
+    n.x = round3(w.x + dx); n.y = round3(w.y + dy);
+    if (w.type === 'display') {
+      const same = d.widgets.filter(o => o.type === 'display' && o.id === w.id);
+      if (same.length) n.index = 1 + Math.max(...same.map(o => o.index ?? 0)); // as duplicate does
+    } else {
+      const a = alloc(w.type, w.id, w.index ?? 0);
+      n.id = a.id;
+      if (a.index) n.index = a.index; else delete n.index;
+      if (w.light) {
+        const la = alloc('light', w.light.id, w.light.index ?? w.index ?? 0, a.id);
+        n.light = { ...w.light, id: la.id, index: la.index };
+        if (la.index === (n.index ?? 0)) delete n.light.index;
+      }
+    }
+    map.set(widgetKey(w), widgetKey(n));
+    d.widgets.push(n);
+    out.push({ kind: 'widget', i: d.widgets.length - 1 });
+  }
+  const labelMap = new Map<string, string>();
+  clip.labels.forEach((l, k) => {
+    const n: Label = structuredClone(l);
+    n.x = round3(l.x + dx); n.y = round3(l.y + dy);
+    const t = labelTarget(l);
+    if (t && map.has(t)) n.for = map.get(t)!;
+    else delete n.for; // its widget wasn't copied: don't tie the copy to whatever has that key here
+    (d.labels ??= []).push(n);
+    out.push({ kind: 'label', i: d.labels.length - 1 });
+    labelMap.set('label:' + k, 'label:' + (d.labels.length - 1));
+  });
+  for (const [k, v] of Object.entries(clip.colors)) {
+    const colors = ((d.theme ??= {}).colors ??= {});
+    if (!(k in colors)) colors[k] = v;
+  }
+  for (const [k, v] of Object.entries(clip.fonts)) {
+    const fonts = ((d.theme ??= {}).fonts ??= {});
+    if (!(k in fonts)) fonts[k] = v;
+  }
+  const pasted = clip.groups.map(g => g.flatMap(r => { const to = map.get(r) ?? labelMap.get(r); return to ? [to] : []; }));
+  if (pasted.some(g => g.length > 1)) setGroups(d, [...groupsOf(d), ...pasted]);
+  return { sel: out, added };
+}
+
 /** What replicate() would do, for the UI: count changes, new groups, published groups that spin off. */
 export function describeReplicate(skin: Skin, sel: CanvasSel[], offsets: Offset[], newEntries = false): string[] {
   const d = structuredClone(skin);

@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import schema from '../schema/skin.schema.json';
 import libSchema from '../schema/components.schema.json';
 import { makeLibraryValidator, makeValidator } from './core/validate.ts';
@@ -11,7 +11,8 @@ import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
 import { Inspector, duplicateOffset } from './editor/Inspector.tsx';
-import { replicate, type Offset } from './editor/ops.ts';
+import { replicate, copyItems, pasteClip, type Clip, type Offset } from './editor/ops.ts';
+import { HP_MM } from './core/check.ts';
 import { Problems } from './editor/Problems.tsx';
 import { ExportDialog } from './editor/ExportDialog.tsx';
 import { groupSelection, removeSelected, round3, ungroupSelection } from './editor/ops.ts';
@@ -21,6 +22,7 @@ import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
 import { RefreshCw } from 'lucide-react';
 
 const validate = makeValidator(schema);
+const count = (n: number, what: string) => n + ' ' + what + (n === 1 ? '' : 's');
 const validateLibrary = makeLibraryValidator(libSchema);
 
 /** The component library as loaded: path inside the opened folder; data is empty when the file doesn't exist yet. */
@@ -38,6 +40,9 @@ export function App() {
   const [ghosts, setGhosts] = useState<Offset[]>([]);
   const [pluginRoot, setPluginRoot] = useState<FileSystemDirectoryHandle | null>(null);
   const [fontStatus, setFontStatus] = useState<Record<string, FontStatus>>({});
+  // Copied items. Lives here, not in the editor state, so it survives switching or opening skins. pastes counts
+  // pastes per skin, so repeated pastes step along instead of stacking (the source starts at 1: the originals are there).
+  const clipboard = useRef<{ clip: Clip; pastes: Map<string, number> } | null>(null);
 
   // Theme fonts: paths are relative to the plugin root (SPEC "Conventions").
   const fontsKey = JSON.stringify(skin?.theme?.fonts ?? {});
@@ -213,6 +218,8 @@ export function App() {
   }, [source, pluginRoot]);
   const canBuild = home && !!library;
 
+  const skinKey = (source?.name ?? '') + '|' + (skin?.module.slug ?? '');
+
   const confirmDiscard = () => !dirty || confirm('Discard unsaved changes?');
 
   const loadExample = () => run('Load example', async () => {
@@ -258,6 +265,28 @@ export function App() {
         const fresh = newEntriesPref.get();
         dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o], false, fresh); }, sel: made });
       }
+      else if (mod && e.key.toLowerCase() === 'c' && skin && onCanvas(sel).length && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        const cs = onCanvas(sel), clip = copyItems(skin, cs, duplicateOffset(skin, cs, lib));
+        if (!clip) return;
+        clipboard.current = { clip, pastes: new Map([[skinKey, 1]]) };
+        setStatus('Copied ' + count(clip.widgets.length, 'widget') + (clip.labels.length ? ' and ' + count(clip.labels.length, 'label') : ''));
+      }
+      else if (mod && e.key.toLowerCase() === 'v' && skin && clipboard.current) {
+        e.preventDefault();
+        const { clip, pastes } = clipboard.current, n = pastes.get(skinKey) ?? 0;
+        pastes.set(skinKey, n + 1);
+        const dx = clip.step.dx * n, dy = clip.step.dy * n, panelW = skin.module.hp * HP_MM;
+        const libClasses = new Set(Object.keys(lib?.components ?? {}));
+        const paste = (d: typeof skin) => {
+          const r = pasteClip(d, clip, dx, dy, panelW);
+          if (custom.ref && !d.componentLibrary && clip.widgets.some(w => libClasses.has(w.widget))) d.componentLibrary = custom.ref;
+          return r;
+        };
+        const { sel: made, added } = paste(structuredClone(skin));
+        dispatch({ type: 'edit', fn: d => { paste(d); }, sel: made });
+        setStatus('Pasted ' + count(made.length, 'item') + (added.length ? '; new entries: ' + added.slice(0, 6).join(', ') + (added.length > 6 ? ', …' : '') : ''));
+      }
       else if (mod && e.key.toLowerCase() === 'g' && onCanvas(sel).length > (e.shiftKey ? 0 : 1)) {
         e.preventDefault();
         const cs = onCanvas(sel);
@@ -279,7 +308,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, skin, save, builder, exporting, lib]);
+  }, [sel, skin, save, builder, exporting, lib, skinKey, custom]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
