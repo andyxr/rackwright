@@ -84,6 +84,16 @@ decides what the copies are in the interface:
 
 Either way, the inspector lists the changes before you apply them.
 
+**Copy / paste** (Ctrl+C / Ctrl+V, Cmd on a Mac): copies the selected widgets and labels, with labels tied to them,
+and pastes them into the same skin or, after switching or opening another, into that one. Everything about each item
+comes along: class, position, rotation, sizes, colours, notes, the interface entry it is placed for (name, description,
+settings) and its editor group. In another skin, pasted items land where they were (moved left if the panel is too
+narrow for them) and keep their ids when that skin has no entry by that id; theme colours and fonts they use are added
+if the skin lacks them (an existing one with the same name is left alone). Pasted back into the same skin, they step one
+selection-width to the right each time, and every control gets a new entry cloned from its original's, as Duplicate's
+"new entry" does. A control whose entry is there but unplaced (you deleted it, then pasted) goes back to that entry.
+The status bar lists any entries a paste added.
+
 **Custom components**: your plugin's own knobs, switches, buttons and jacks, made without writing C++. Click
 **+ New control…** (top of the palette, or the inspector's Custom components section with nothing selected) and the
 component builder walks you through it:
