@@ -219,7 +219,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     <div class="yes"><h4>In the SVG</h4><ul><li>Background, border, clear space for the screws (top and bottom 5.08&nbsp;mm)</li><li>Section panels, recessed wells, dividers</li><li>Logo and other flourishes</li></ul></div>
     <div class="no"><h4>Not in the SVG</h4><ul><li>Text and labels: they're in the skin</li><li>Knobs, jacks, buttons, switches, lights</li><li>Screws: <code>brand::addScrews</code> adds them</li><li>Displays' contents</li></ul></div>
   </div>
-  <p style="margin-top:16px"><code>node tools/check_panel.mjs res/Delay.svg</code> lints it for what Rack can't draw: text, embedded images, CSS styles, filters, masks, clones, patterns, a viewBox that isn't in mm, and artwork past the panel's edges. If SVG-Edit left its component pictures in the file, <code>node tools/strip_svg_images.mjs res/Delay.svg</code> removes them.</p>
+  <p style="margin-top:16px">The editor's Problems list runs the plugin's check_panel on it, as does <code>node tools/check_panel.mjs res/Delay.svg</code>. It flags what Rack can't draw: text, embedded images, CSS styles, filters, masks, clones, patterns, a viewBox that isn't in mm, and artwork past the panel's edges. If SVG-Edit left its component pictures in the file, the <strong>Remove images</strong> button on that problem takes them out (the same as <code>node tools/strip_svg_images.mjs res/Delay.svg</code>).</p>
 
   <h3>You don't have to finish it first</h3>
   <p>It works best to go back and forth:</p>
@@ -424,7 +424,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     </div>
     <figure style="margin:0"><div class="shot"><img src="img/svgedit-prefs.png" alt="SVG-Edit Editor Preferences: Base Unit Pixels, Snapping on, Snapping Step-Size 0.5"></div><figcaption>Base Unit <em>Pixels</em>, snapping on, step 0.5.</figcaption></figure>
   </div>
-  <div class="callout"><strong>After every save in SVG-Edit</strong>Run <code>node tools/check_panel.mjs --fix res/Delay.svg</code> in the plugin. SVG-Edit saves the root with no units and no viewBox. Rack reads that as pixels and draws the panel a third of its width. This editor won't show the problem, because it stretches the artwork to fit. Without <code>--fix</code>, check_panel reports it as an error.</div>
+  <div class="callout"><strong>After every save in SVG-Edit</strong>Click ↻ in the editor, then <strong>Fix size</strong> on the problem it raises (or run <code>node tools/check_panel.mjs --fix res/Delay.svg</code> in the plugin). SVG-Edit saves the root with no units and no viewBox. Rack reads that as pixels and draws the panel a third of its width. The canvas won't show the problem, because it stretches the artwork to fit, but Problems does.</div>
   <div class="diff"><span class="m">- &lt;svg width="50.8" height="128.5"&gt;                              <span style="opacity:.7">as SVG-Edit saves it</span></span><span class="p">+ &lt;svg width="50.8mm" height="128.5mm" viewBox="0 0 50.8 128.5"&gt;  <span style="opacity:.7">after --fix</span></span></div>
 
   <h3>Setting up Inkscape</h3>
@@ -474,7 +474,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
     <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click, plus a <strong>Label</strong> tile for text and a <strong>Display</strong> tile for screens. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
     <li><i>4</i><span><strong>Canvas</strong>: your SVG behind, controls on top. Drag to move with grid snap, arrows nudge (shift for 10×), space+drag pans, wheel zooms.</span></li>
     <li><i>5</i><span><strong>Inspector X/Y</strong>: the numbers you copy into your SVG editor. Here: X&nbsp;10, Y&nbsp;120, the jack's centre.</span></li>
-    <li><i>6</i><span><strong>Problems</strong>: validation runs live. Click a problem to select the widget it's about; the triangle on the summary line folds the list away.</span></li>
+    <li><i>6</i><span><strong>Problems</strong>: validation runs live, plus the plugin's check_panel on the artwork and gen_skin's findings from the last save. Click a problem to select the widget it's about; some have a fix button (<strong>Fix size</strong>, <strong>Remove images</strong>). The triangle on the summary line folds the list away.</span></li>
   </ol>
   <div class="side">
     <div>
@@ -502,7 +502,7 @@ node tools/new_module.mjs <span class="hl">Delay</span> --hp=<span class="hl">10
   <div class="grid3">
     <div class="glass">
       <div class="kicker"><b>4</b> Regenerate</div>
-      <p style="font-size:16px">After <em>every</em> save in the editor, from the <code>ljomi-systems</code> folder. It rewrites <code>DelaySkin.hpp</code> and, from <code>design/components.json</code>, <code>src/common/CustomComponents.hpp</code>:</p>
+      <p style="font-size:16px"><strong>Save</strong> in the editor does it: with the plugin root open, it runs the plugin's gen_skin and writes <code>DelaySkin.hpp</code> and, from <code>design/components.json</code>, <code>src/common/CustomComponents.hpp</code> when they change. If gen_skin refuses, nothing is written and Problems says why. From the terminal:</p>
       <pre style="font-size:13px;margin:0">node tools/gen_skin.mjs \
   design/delay/Delay.skin.json</pre>
     </div>
@@ -550,7 +550,7 @@ node tools/set_hp.mjs <span class="hl">Delay</span> --hp=<span class="hl">12</sp
   <h2>Publish the interface</h2>
   <ol class="steps">
     <li>In the editor, with nothing selected, click <strong>Mark interface as published</strong>.</li>
-    <li>Run <code>gen_skin</code> again.</li>
+    <li>Save, which runs <code>gen_skin</code> again.</li>
     <li>Bump the version in <code>plugin.json</code> (a new module is a minor bump).</li>
   </ol>
   <p>From then on, the controls that shipped are locked, so saved patches keep loading: <code>gen_skin</code> refuses to write if a published entry was renamed, resized, removed or reordered (the record is <code>design/delay/Delay.published.json</code>). You can still add new ones, and the width is fixed.</p>
@@ -571,7 +571,7 @@ node tools/set_hp.mjs <span class="hl">Delay</span> --hp=<span class="hl">12</sp
     <li>Inkscape: 1 user unit per mm, geometric bounding box.</li>
     <li>No text, controls or screws in the SVG.</li>
     <li>Deleted the pasted Export SVG layer before saving.</li>
-    <li>Ran <code>check_panel.mjs --fix</code> after saving.</li>
+    <li>Clicked ↻ after saving, and fixed what Problems lists for the artwork.</li>
     <li>Reloaded the artwork (↻) with the grid on to check.</li>
   </ul>
 </section>
@@ -580,7 +580,7 @@ node tools/set_hp.mjs <span class="hl">Delay</span> --hp=<span class="hl">12</sp
 <section class="frame" id="scripts">
   <div class="kicker">Reference</div>
   <h2>ljomi-systems scripts</h2>
-  <p>Run them all from the <code>ljomi-systems</code> folder. Square brackets mark optional arguments.</p>
+  <p>Run them all from the <code>ljomi-systems</code> folder. Square brackets mark optional arguments. The editor runs three of them itself (gen_skin on Save; check_panel and strip_svg_images from Problems), using their logic in <code>tools/core/</code>.</p>
   <div style="overflow-x:auto">
     <table style="table-layout:fixed;width:100%;max-width:none">
       <colgroup><col style="width:22%"><col style="width:40%"><col style="width:38%"></colgroup>

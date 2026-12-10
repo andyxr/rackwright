@@ -13,7 +13,8 @@ import { Palette } from './editor/Palette.tsx';
 import { Inspector, duplicateOffset } from './editor/Inspector.tsx';
 import { replicate, copyItems, pasteClip, type Clip, type Offset } from './editor/ops.ts';
 import { HP_MM } from './core/check.ts';
-import { Problems } from './editor/Problems.tsx';
+import { Problems, type ExtraProblem } from './editor/Problems.tsx';
+import * as tools from './editor/pluginTools.ts';
 import { ExportDialog } from './editor/ExportDialog.tsx';
 import { groupSelection, removeSelected, round3, ungroupSelection } from './editor/ops.ts';
 import * as io from './editor/io.ts';
@@ -132,13 +133,30 @@ export function App() {
 
   // Warnings about the artwork SVG itself (things Rack draws differently from the browser).
   const artUrl = skin ? assets[skin.artwork.src] : undefined;
-  const [artWarnings, setArtWarnings] = useState<string[]>([]);
+  const [artText, setArtText] = useState<string | null>(null);
   useEffect(() => {
-    if (!artUrl) { setArtWarnings([]); return; }
+    if (!artUrl) { setArtText(null); return; }
     let live = true;
-    fetch(artUrl).then(r => r.text()).then(t => { if (live) setArtWarnings(checkArtwork(t)); }, () => { if (live) setArtWarnings([]); });
+    fetch(artUrl).then(r => r.text()).then(t => { if (live) setArtText(t); }, () => { if (live) setArtText(null); });
     return () => { live = false; };
   }, [artUrl]);
+  const artWarnings = useMemo(() => (artText ? checkArtwork(artText) : []), [artText]);
+
+  // ---- The plugin's scripts (tools/core/*.mjs in the opened plugin root): check_panel and strip_svg_images on the
+  // artwork, gen_skin on Save. Only when the opened folder is the plugin root, since that's where they live.
+  const readRoot = useCallback(async (p: string) => {
+    const f = home && source?.dir ? await io.fileIn(source.dir, p) : undefined;
+    return f ? f.text() : null;
+  }, [home, source]);
+  const [panelTools, setPanelTools] = useState<tools.PanelTools | null>(null);
+  useEffect(() => {
+    if (!home) { setPanelTools(null); return; }
+    let live = true;
+    // Reloaded with the artwork (the reload button), so edits to the plugin's tools are picked up too.
+    tools.loadPanelTools(readRoot).then(t => { if (live) setPanelTools(t ?? null); },
+      e => { if (live) { setPanelTools(null); setStatus('check_panel: ' + (e as Error).message); } });
+    return () => { live = false; };
+  }, [home, readRoot, artVersion]);
 
   const deferred = useDeferredValue(skin);
   const result = useMemo(() => {
@@ -176,6 +194,58 @@ export function App() {
     }
   }, []);
 
+  // check_panel's findings on the artwork, with strip_svg_images and check_panel --fix as one-click fixes.
+  const artPath = skin && source?.dir ? io.resolveRel(source.name, skin.artwork.src) : null;
+  const fixArtwork = useCallback((what: string, next: string) => run(what, async () => {
+    if (!source?.dir || !artPath) return;
+    await io.writeIn(source.dir, artPath, next);
+    setArtVersion(v => v + 1);
+    setStatus(what + ': rewrote ' + artPath);
+  }), [source, artPath, run]);
+  const panelProblems = useMemo((): ExtraProblem[] => {
+    if (!panelTools || !artText || !artPath) return [];
+    const rows: ExtraProblem[] = panelTools.lintPanel(artText).map(([level, m]) => ({ level: level === 'error' ? 'error' : 'warning', m: artPath + ': ' + m }));
+    // Each fix goes on the problem it fixes, or on a row of its own if the plugin's wording ever changes.
+    const attach = (match: RegExp, fix: NonNullable<ExtraProblem['fix']>, m: string) => {
+      const row = rows.find(r => match.test(r.m) && !r.fix);
+      if (row) row.fix = fix; else rows.unshift({ level: 'error', m: artPath + ': ' + m, fix });
+    };
+    const fixed = panelTools.fixRoot(artText);
+    if (fixed) attach(/width\/height/, {
+      label: 'Fix size', title: 'check_panel --fix: width/height in mm and a matching mm viewBox', run: () => fixArtwork('Fix size', fixed),
+    }, 'the root <svg> size can be restored to mm');
+    const stripped = panelTools.stripImages(artText);
+    if (stripped.ids.length) attach(/embedded image/, {
+      label: 'Remove images',
+      title: 'strip_svg_images: remove ' + stripped.ids.join(', ') + (stripped.dangling.length ? ' (a <use> still points at ' + stripped.dangling.join(', ') + ')' : ''),
+      run: () => fixArtwork('Remove images', stripped.text),
+    }, 'contains ' + count(stripped.ids.length, 'embedded image'));
+    return rows;
+  }, [panelTools, artText, artPath, fixArtwork]);
+
+  // gen_skin's findings from the last save; cleared when another skin loads.
+  const [genReport, setGenReport] = useState<{ errors: string[]; warnings: string[] } | null>(null);
+  useEffect(() => { setGenReport(null); }, [state.loadCount]);
+  const extraProblems = useMemo((): ExtraProblem[] => [
+    ...(genReport?.errors ?? []).map(m => ({ level: 'error' as const, m: 'gen_skin (last save): ' + m })),
+    ...(genReport?.warnings ?? []).map(m => ({ level: 'warning' as const, m: 'gen_skin (last save): ' + m })),
+    ...panelProblems,
+  ], [genReport, panelProblems]);
+  /** Runs the plugin's gen_skin on the saved skin and writes what changed. Returns a line for the status bar. */
+  const regenerate = useCallback(async (dir: FileSystemDirectoryHandle, skinPath: string): Promise<string> => {
+    try {
+      const r = await tools.genSkin(readRoot, skinPath);
+      if (!r) { setGenReport(null); return 'no ' + tools.GEN_SKIN + ' in the plugin, so gen_skin did not run'; }
+      setGenReport({ errors: r.errors, warnings: tools.freshGenWarnings(r.warnings) });
+      if (r.errors.length) return 'gen_skin: ' + count(r.errors.length, 'error') + ', nothing written (see Problems)';
+      const changed = r.outputs.filter(o => o.text !== o.current);
+      for (const o of changed) await io.writeIn(dir, o.path, o.text);
+      return changed.length ? 'gen_skin wrote ' + changed.map(o => o.path).join(', ') : 'gen_skin: the C++ was already up to date';
+    } catch (e) {
+      return 'gen_skin failed: ' + (e as Error).message;
+    }
+  }, [readRoot]);
+
   // ---- Component library edits (the builder writes straight to disk: SVGs, then the library file).
   const saveControl: BuilderProps['onSave'] = async r => {
     if (!skin || !source?.dir || !library || !home) throw new Error("Open the plugin's root folder (the one with plugin.json) first.");
@@ -197,7 +267,7 @@ export function App() {
     setLibVersion(v => v + 1);
     if (renamed) dispatch({ type: 'edit', fn: d => renameComponent(d, r.prev!, r.name) });
     setBuilder(null);
-    setStatus((r.prev ? 'Saved ' : 'Created ') + r.name + ' (' + r.files.length + ' SVG file' + (r.files.length === 1 ? '' : 's') + ' written, ' + library.path + ' updated). Run gen_skin for its C++.');
+    setStatus((r.prev ? 'Saved ' : 'Created ') + r.name + ' (' + r.files.length + ' SVG file' + (r.files.length === 1 ? '' : 's') + ' written, ' + library.path + ' updated). Save the skin to regenerate its C++.');
   };
   const removeControl = (name: string) => run('Remove', async () => {
     if (!source?.dir || !library) return;
@@ -244,8 +314,11 @@ export function App() {
     if (!skin || !source) return;
     const next = await io.save(skin, source);
     dispatch({ type: 'saved', source: next });
-    setStatus('Saved ' + next.name + (result?.errors.length ? ' (with ' + result.errors.length + ' validation errors)' : ''));
-  }), [skin, source, result, run]);
+    const saved = 'Saved ' + next.name + (result?.errors.length ? ' (with ' + result.errors.length + ' validation errors)' : '');
+    if (!next.dir || !home) { setStatus(saved); return; }
+    setStatus(saved + '. Running gen_skin…');
+    setStatus(saved + '; ' + await regenerate(next.dir, next.name));
+  }), [skin, source, result, run, home, regenerate]);
 
   useEffect(() => { void loadExample(); /* start on the example */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -362,7 +435,7 @@ export function App() {
           </aside>
           <main className="stage">
             <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} />
-            <Problems result={result} skin={skin} dispatch={dispatch} />
+            <Problems result={result} extra={extraProblems} skin={skin} dispatch={dispatch} />
           </main>
           <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst}
             theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }}
