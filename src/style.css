@@ -156,6 +156,7 @@ ul.summary li.warn { color: var(--warn); }
 .problems li.error { color: var(--error); }
 .problems li.warning { color: var(--warn); }
 .problems li.link { cursor: pointer; }
+.problems button.fix { font: inherit; font-size: 10px; padding: 0 6px; margin-right: 6px; vertical-align: baseline; }
 .problems li.link:hover { text-decoration: underline; }
 .problems .ok { color: var(--ok); } .problems .error { color: var(--error); }
 
