@@ -320,17 +320,30 @@ export function App() {
     setStatus(saved + '; ' + await regenerate(next.dir, next.name));
   }), [skin, source, result, run, home, regenerate]);
 
+  const saveRef = useRef(save);
+  useEffect(() => { saveRef.current = save; }, [save]);
+  const moduleName = skin?.module.name;
+  useEffect(() => { document.title = (dirty ? '• ' : '') + (moduleName ? moduleName + ' - ' : '') + 'Rack skin editor'; }, [dirty, moduleName]);
+
   useEffect(() => { void loadExample(); /* start on the example */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (builder || exporting || t.closest('input, textarea, select')) return;
       const mod = e.ctrlKey || e.metaKey;
+      // Save works from inside a field too. Fields commit on blur, so blur first and save once that edit has landed.
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (builder || exporting || e.repeat) return;
+        const field = t.closest<HTMLElement>('input, textarea');
+        field?.blur();
+        setTimeout(() => { void saveRef.current(); field?.focus(); });
+        return;
+      }
+      if (builder || exporting || t.closest('input, textarea, select')) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
-      else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
       else if (mod && e.key.toLowerCase() === 'd' && skin && onCanvas(sel).length) {
         e.preventDefault();
         const cs = onCanvas(sel), o = duplicateOffset(skin, cs, lib);
@@ -381,7 +394,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, skin, save, builder, exporting, lib, skinKey, custom]);
+  }, [sel, skin, builder, exporting, lib, skinKey, custom]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
@@ -407,7 +420,7 @@ export function App() {
         <span className="sep" />
         <button onClick={openFolder} disabled={!io.canUseFolders()} title={io.canUseFolders() ? 'Open a folder containing *.skin.json' : 'Needs Chrome or Edge'}>Open folder…</button>
         <button onClick={loadExample}>Example</button>
-        <button onClick={save} disabled={!skin}>Save</button>
+        <button onClick={save} disabled={!skin} title="Save (Ctrl+S, Cmd+S on a Mac)">Save</button>
         <button onClick={() => setExporting(true)} disabled={!skin} title="Save a millimetre-accurate SVG of the layout, to line up your panel artwork">Export SVG…</button>
         <span className="sep" />
         <button onClick={() => dispatch({ type: 'undo' })} disabled={!state.past.length}>Undo</button>
