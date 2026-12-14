@@ -96,3 +96,9 @@ test('distances: to the nearest neighbour on each side, else to the panel\'s edg
 test('distances: nothing to measure to an edge the box sits on or past', () => {
   assert.deepEqual(distances({ x0: 0, y0: 0, x1: 100, y1: 10 }, [], panel), [{ axis: 'y', from: 10, to: 128.5, cross: 50 }]);
 });
+
+test('a locked axis stays put, whatever is within reach on it', () => {
+  const r = smartSnap(sq(10, 10), { dx: 10.3, dy: 9.8 }, { dx: 10.5, dy: 10 }, [sq(20, 20)], 1, panel, undefined, 'y');
+  assert.deepEqual([r.dx, r.dy], [10, 0]);
+  assert.deepEqual(r.lines.map(l => l.axis), ['x']);
+});

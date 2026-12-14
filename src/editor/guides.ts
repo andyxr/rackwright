@@ -110,12 +110,12 @@ export function hintsAt(box: Box, others: Box[], panel: Panel, guides: Guides = 
 /**
  * Where a dragged box should land. box0 is the box before the drag, raw the pointer's movement and grid that movement
  * snapped to the grid. On each axis a smart snap within tol wins; otherwise the grid's answer stands. The hints are
- * whatever holds at the landing place, so alignments the grid produced show up too. guides: ruler guides to snap to.
+ * whatever holds at the landing place, so alignments the grid produced show up too. guides: ruler guides to snap to. locked: an axis the box may not move on.
  */
-export function smartSnap(box0: Box, raw: { dx: number; dy: number }, grid: { dx: number; dy: number }, others: Box[], tol: number, panel: Panel, guides: Guides = { x: [], y: [] }): Snap {
+export function smartSnap(box0: Box, raw: { dx: number; dy: number }, grid: { dx: number; dy: number }, others: Box[], tol: number, panel: Panel, guides: Guides = { x: [], y: [] }, locked?: Axis): Snap {
   const at = shift(box0, raw.dx, raw.dy);
   const sx = pick(axisMatches(at, others, 'x', panel, guides.x), tol), sy = pick(axisMatches(at, others, 'y', panel, guides.y), tol);
-  const dx = sx === null ? grid.dx : round3(raw.dx + sx), dy = sy === null ? grid.dy : round3(raw.dy + sy);
+  const dx = locked === 'x' ? 0 : sx === null ? grid.dx : round3(raw.dx + sx), dy = locked === 'y' ? 0 : sy === null ? grid.dy : round3(raw.dy + sy);
   return { dx, dy, ...hintsAt(shift(box0, dx, dy), others, panel, guides) };
 }
 

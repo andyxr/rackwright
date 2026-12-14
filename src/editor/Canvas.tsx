@@ -21,7 +21,7 @@ const RULER = 20;
 const SMART_PX = 6;
 interface View { tx: number; ty: number; s: number }
 type Drag =
-  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[]; box: Box | null; others: Box[] }
+  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[]; toggle?: CanvasSel[]; box: Box | null; others: Box[] }
   | { mode: 'guide'; axis: Axis; index: number | null; cx: number; cy: number; at: number | null; moved: boolean }
   | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean }
@@ -163,15 +163,12 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     let next: CanvasSel[] = cur;
     // A click takes the item's whole group; alt-click takes just the item.
     const hit: CanvasSel[] = e.altKey ? [{ kind, i }] : expandToGroups(skin, [{ kind, i }]);
-    if (e.shiftKey || e.ctrlKey) {
-      next = isSel(kind, i)
-        ? cur.filter(s => !hit.some(h => h.kind === s.kind && h.i === s.i))
-        : [...cur, ...hit.filter(h => !isSel(h.kind, h.i))];
-      dispatch({ type: 'select', sel: next });
-      return;
-    }
     const wasSel = isSel(kind, i);
-    if (!wasSel) next = hit;
+    // Shift or Ctrl adds to the selection. On an item already in it, they take it out again, but only on release
+    // without a drag, so a shift-drag (constrained to an axis) can start on a selected item.
+    const adding = e.shiftKey || e.ctrlKey;
+    if (adding) { if (!wasSel) next = [...cur, ...hit.filter(h => !isSel(h.kind, h.i))]; }
+    else if (!wasSel) next = hit;
     if (next.length !== sel.length || !isSel(kind, i)) dispatch({ type: 'select', sel: next });
     // Labels tied to a moving widget (label.for) move with it.
     const keys = new Set(next.filter(s => s.kind === 'widget').map(s => widgetKey(skin.widgets[s.i])));
@@ -184,7 +181,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     const p = toMm(e);
     const anchor = kind === 'widget' ? skin.widgets[i] : skin.labels![i];
     // A click (no drag) on an already selected item makes it the first selected, the one others align to.
-    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false, hit: wasSel && cur.length > 1 ? hit : undefined,
+    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false, hit: !adding && wasSel && cur.length > 1 ? hit : undefined, toggle: adding && wasSel ? hit : undefined,
       ...snapSets(next, items) };
     wrap.current!.setPointerCapture(e.pointerId);
     dispatch({ type: 'checkpoint' });
@@ -276,14 +273,16 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       return;
     }
     const p = toMm(e);
-    let dx = snapV(d.ax + p.x - d.sx) - d.ax, dy = snapV(d.ay + p.y - d.sy) - d.ay;
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.s < 3) return;
     d.moved = true;
+    // Shift held: only along the axis the pointer has gone further on.
+    const locked: Axis | undefined = !e.shiftKey ? undefined : Math.abs(p.x - d.sx) >= Math.abs(p.y - d.sy) ? 'y' : 'x';
+    let dx = locked === 'x' ? 0 : snapV(d.ax + p.x - d.sx) - d.ax, dy = locked === 'y' ? 0 : snapV(d.ay + p.y - d.sy) - d.ay;
     // Ctrl / Cmd held: no smart guides for this move. Ruler guides snap whenever they show, smart guides on or off.
     const rulerGuides = show.rulers && guides.x.length + guides.y.length > 0;
     if ((show.smart || rulerGuides) && d.box && !e.ctrlKey && !e.metaKey) {
       const s = smartSnap(d.box, { dx: p.x - d.sx, dy: p.y - d.sy }, { dx, dy }, show.smart ? d.others : [], SMART_PX / view.s,
-        { w: W, h: PANEL_H, centre: show.smart }, rulerGuides ? guides : undefined);
+        { w: W, h: PANEL_H, centre: show.smart }, rulerGuides ? guides : undefined, locked);
       dx = s.dx; dy = s.dy;
       setHints(s.lines.length || s.gaps.length ? { lines: s.lines, gaps: s.gaps } : null);
     } else setHints(null);
@@ -317,6 +316,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     }
     if ((d.mode === 'move' || d.mode === 'resize') && !d.moved) {
       dispatch({ type: 'dropCheckpoint' });
+      if (d.mode === 'move' && d.toggle) dispatch({ type: 'select', sel: onCanvas(sel).filter(s => !d.toggle!.some(h => h.kind === s.kind && h.i === s.i)) });
       if (d.mode === 'move' && d.hit) {
         const cur = onCanvas(sel);
         const front = cur.filter(s => d.hit!.some(h => h.kind === s.kind && h.i === s.i));
