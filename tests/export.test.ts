@@ -67,3 +67,16 @@ test('SVG artwork is inlined as editable shapes, mapped onto the panel, without 
   const svg2 = layoutSvg(s, { ...DEFAULT_EXPORT, artwork: true }, { artSvg: px, pictures: {} });
   assert.match(svg2, /<g transform="scale\(0\.333\) translate\(-5 0\)" fill="#123">/);
 });
+
+test('ruler guides from the editor block go in the Guides layer, solid, those off the panel left out', () => {
+  const s: Skin = {
+    specVersion: 1, module: { slug: 'T', name: 'T', hp: 10 }, artwork: { src: 'T.svg' },
+    interface: { params: [], inputs: [], outputs: [], lights: [] }, widgets: [],
+    editor: { guides: { x: [12.5, 999], y: [64] } },
+  };
+  const svg = layoutSvg(s, DEFAULT_EXPORT, none);
+  assert.ok(svg.includes('<path d="M12.5 0V128.5"><title>guide x = 12.5</title></path>'));
+  assert.ok(svg.includes('<path d="M0 64H50.8"><title>guide y = 64</title></path>'));
+  assert.ok(!svg.includes('guide x = 999'));
+  assert.ok(!layoutSvg(s, { ...DEFAULT_EXPORT, guides: false }, none).includes('ruler-guides'));
+});

@@ -7,6 +7,23 @@ export interface GuideLine { axis: Axis; at: number; from: number; to: number }
 /** An equal gap: the stretch from..to along the axis, drawn at `cross` on the other one. */
 export interface GapHint { axis: Axis; from: number; to: number; cross: number }
 export interface Hints { lines: GuideLine[]; gaps: GapHint[] }
+/** Ruler guides, in mm: x holds the vertical lines' x, y the horizontal lines' y. Saved as skin.editor.guides. */
+export interface Guides { x: number[]; y: number[] }
+/** The panel's size; centre: false leaves its centre lines out of the snapping. */
+export interface Panel { w: number; h: number; centre?: boolean }
+
+/** The skin's ruler guides, whatever state the editor block is in. */
+export function guidesOf(skin: { editor?: { [k: string]: unknown } }): Guides {
+  const g = skin.editor?.guides as { x?: unknown; y?: unknown } | undefined;
+  const nums = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)) : []);
+  return { x: nums(g?.x), y: nums(g?.y) };
+}
+
+/** One axis' guides after a drag: the guide at index (null: a new one) put at `at` (null: removed). Sorted, no repeats. */
+export function placeGuide(list: number[], index: number | null, at: number | null): number[] {
+  const rest = list.filter((_, i) => i !== index);
+  return [...new Set(at === null ? rest : [...rest, at])].sort((a, b) => a - b);
+}
 export interface Snap extends Hints { dx: number; dy: number }
 
 const EPS = 0.002;
@@ -20,12 +37,16 @@ const span = (b: Box, axis: Axis): Span => (axis === 'x' ? { lo: b.x0, hi: b.x1,
 /** Something the moving box could snap to: move it by delta and the line or gaps hold. Centres (0) beat edges (1) beat spacing (2). */
 interface Match { delta: number; rank: 0 | 1 | 2; of?: number; line?: { at: number; from: number; to: number }; gaps?: [number, number][] }
 
-function axisMatches(box: Box, others: Box[], axis: Axis, panel: { w: number; h: number }): Match[] {
+function axisMatches(box: Box, others: Box[], axis: Axis, panel: Panel, guides: number[]): Match[] {
   const m = span(box, axis), mc = (m.lo + m.hi) / 2, size = m.hi - m.lo;
   const os = others.map(o => span(o, axis));
   const out: Match[] = [];
   const panelLen = axis === 'x' ? panel.w : panel.h, panelAcross = axis === 'x' ? panel.h : panel.w;
-  out.push({ delta: panelLen / 2 - mc, rank: 0, line: { at: panelLen / 2, from: 0, to: panelAcross } });
+  if (panel.centre !== false) out.push({ delta: panelLen / 2 - mc, rank: 0, line: { at: panelLen / 2, from: 0, to: panelAcross } });
+  for (const g of guides) {
+    const line = { at: g, from: 0, to: panelAcross };
+    out.push({ delta: g - mc, rank: 0, line }, { delta: g - m.lo, rank: 1, line }, { delta: g - m.hi, rank: 1, line });
+  }
   os.forEach((o, of) => {
     const across = { from: Math.min(m.plo, o.plo), to: Math.max(m.phi, o.phi) };
     const oc = (o.lo + o.hi) / 2;
@@ -63,11 +84,11 @@ function pick(ms: Match[], tol: number): number | null {
 }
 
 /** Everything that lines up, or is evenly spaced, with the box where it is. */
-export function hintsAt(box: Box, others: Box[], panel: { w: number; h: number }): Hints {
+export function hintsAt(box: Box, others: Box[], panel: Panel, guides: Guides = { x: [], y: [] }): Hints {
   const lines: GuideLine[] = [], gaps: GapHint[] = [];
   for (const axis of ['x', 'y'] as const) {
     const m = span(box, axis);
-    const hits = axisMatches(box, others, axis, panel).filter(h => Math.abs(h.delta) <= EPS);
+    const hits = axisMatches(box, others, axis, panel, guides[axis]).filter(h => Math.abs(h.delta) <= EPS);
     // Two items of one size on one centre share their edges too: the centre line says it all.
     const centred = new Set(hits.filter(h => h.rank === 0).map(h => h.of));
     for (const hit of hits) {
@@ -89,11 +110,11 @@ export function hintsAt(box: Box, others: Box[], panel: { w: number; h: number }
 /**
  * Where a dragged box should land. box0 is the box before the drag, raw the pointer's movement and grid that movement
  * snapped to the grid. On each axis a smart snap within tol wins; otherwise the grid's answer stands. The hints are
- * whatever holds at the landing place, so alignments the grid produced show up too.
+ * whatever holds at the landing place, so alignments the grid produced show up too. guides: ruler guides to snap to.
  */
-export function smartSnap(box0: Box, raw: { dx: number; dy: number }, grid: { dx: number; dy: number }, others: Box[], tol: number, panel: { w: number; h: number }): Snap {
+export function smartSnap(box0: Box, raw: { dx: number; dy: number }, grid: { dx: number; dy: number }, others: Box[], tol: number, panel: Panel, guides: Guides = { x: [], y: [] }): Snap {
   const at = shift(box0, raw.dx, raw.dy);
-  const sx = pick(axisMatches(at, others, 'x', panel), tol), sy = pick(axisMatches(at, others, 'y', panel), tol);
+  const sx = pick(axisMatches(at, others, 'x', panel, guides.x), tol), sy = pick(axisMatches(at, others, 'y', panel, guides.y), tol);
   const dx = sx === null ? grid.dx : round3(raw.dx + sx), dy = sy === null ? grid.dy : round3(raw.dy + sy);
-  return { dx, dy, ...hintsAt(shift(box0, dx, dy), others, panel) };
+  return { dx, dy, ...hintsAt(shift(box0, dx, dy), others, panel, guides) };
 }

@@ -12,6 +12,7 @@ import { HP_MM, PANEL_H } from '../core/check.ts';
 import { RACK_COLORS, resolveColor } from './colors.ts';
 import type { FontStatus } from './fonts.ts';
 import { measureLabel } from './measure.ts';
+import { guidesOf, placeGuide } from './guides.ts';
 import {
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Group as GroupIcon, Ungroup as UngroupIcon, type LucideIcon,
@@ -121,6 +122,15 @@ function ModulePanel({ skin, edit }: { skin: Skin; edit: (fn: (d: Skin) => void)
         <label className="field"><span>Snap</span>
           <input type="checkbox" checked={skin.editor?.snap ?? true} onChange={e => edit(d => { d.editor = { ...d.editor, snap: e.target.checked }; })} />
         </label>
+        {(['x', 'y'] as const).map(axis => (
+          <Field key={axis} label={'Guides ' + axis.toUpperCase()} value={guidesOf(skin)[axis].join(', ')}
+            onCommit={v => edit(d => {
+              const max = axis === 'x' ? d.module.hp * HP_MM : PANEL_H;
+              const at = v.split(/[\s,;]+/).filter(Boolean).map(Number).filter(n => Number.isFinite(n) && n >= 0 && n <= max);
+              d.editor = { ...d.editor, guides: { ...guidesOf(d), [axis]: at.reduce((list, n) => placeGuide(list, null, round3(n)), [] as number[]) } };
+            })} />
+        ))}
+        <p className="hint">Guides: drag from a ruler onto the panel, or type their mm positions here, separated by commas.</p>
       </Section>
       <Section title="Interface">
         {(Object.values(KINDS)).map(k => (

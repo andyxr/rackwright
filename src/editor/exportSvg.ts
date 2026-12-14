@@ -6,12 +6,13 @@ import { HP_MM, PANEL_H, footprint } from '../core/check.ts';
 import { LIGHT_MM, RACK_BASE, componentDef, lightSize } from '../core/components.ts';
 import type { Library } from '../core/library.ts';
 import { resolveColor } from './colors.ts';
+import { guidesOf } from './guides.ts';
 
 export interface ExportOptions {
   artwork: boolean;     // the panel artwork, as an editable bottom layer (an SVG's own shapes, inlined)
   components: boolean;  // the controls' own artwork (Rack's or the plugin's SVGs)
   marks: boolean;       // footprint rings, centre crosshairs, display outlines
-  guides: boolean;      // full-length lines through every control centre and display edge
+  guides: boolean;      // full-length lines through every control centre and display edge, and the editor's ruler guides
   labels: boolean;      // the skin's labels as text
 }
 export const DEFAULT_EXPORT: ExportOptions = { artwork: false, components: true, marks: true, guides: true, labels: true };
@@ -157,7 +158,16 @@ export function layoutSvg(skin: Skin, opts: ExportOptions, assets: ExportAssets,
       ...[...xs].sort(byNum).map(x => '<path d="M' + x + ' 0V' + n(H) + '"><title>x = ' + x + '</title></path>'),
       ...[...ys].sort(byNum).map(y => '<path d="M0 ' + y + 'H' + n(W) + '"><title>y = ' + y + '</title></path>'),
     ];
-    layers.push(layer('layer-guides', 'Guides', ['<g fill="none" stroke="' + GUIDE + '" stroke-width="0.08" stroke-dasharray="0.8 0.6">', ...body.map(l => '  ' + l), '</g>']));
+    // The ruler guides drawn in the editor: solid, so they stand apart from the dashed centre lines.
+    const own = guidesOf(skin);
+    const ruler = [
+      ...own.x.filter(x => x >= 0 && x <= W).map(x => '<path d="M' + n(x) + ' 0V' + n(H) + '"><title>guide x = ' + n(x) + '</title></path>'),
+      ...own.y.filter(y => y >= 0 && y <= H).map(y => '<path d="M0 ' + n(y) + 'H' + n(W) + '"><title>guide y = ' + n(y) + '</title></path>'),
+    ];
+    layers.push(layer('layer-guides', 'Guides', [
+      '<g fill="none" stroke="' + GUIDE + '" stroke-width="0.08" stroke-dasharray="0.8 0.6">', ...body.map(l => '  ' + l), '</g>',
+      ...(ruler.length ? ['<g id="ruler-guides" fill="none" stroke="' + GUIDE + '" stroke-width="0.12">', ...ruler.map(l => '  ' + l), '</g>'] : []),
+    ]));
   }
 
   return '<?xml version="1.0" encoding="UTF-8"?>\n'
