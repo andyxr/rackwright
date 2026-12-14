@@ -11,15 +11,18 @@ import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
 import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
-import { smartSnap, type Box, type Hints } from './guides.ts';
+import { guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
 import type { Label } from '../core/types.ts';
 
-export interface Show { grid: boolean; labels: boolean; artwork: boolean; smart: boolean }
+export interface Show { grid: boolean; labels: boolean; artwork: boolean; smart: boolean; rulers: boolean }
+/** Ruler thickness, in screen pixels. */
+const RULER = 20;
 /** Smart guides reach this far, in screen pixels. */
 const SMART_PX = 6;
 interface View { tx: number; ty: number; s: number }
 type Drag =
   | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[]; box: Box | null; others: Box[] }
+  | { mode: 'guide'; axis: Axis; index: number | null; cx: number; cy: number; at: number | null; moved: boolean }
   | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean }
   | { mode: 'resize'; i: number; handle: Handle; box: { x: number; y: number; w: number; h: number }; moved: boolean };
@@ -54,6 +57,12 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
   const { lib, ref: libRef } = useContext(CustomCtx);
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [hints, setHints] = useState<Hints | null>(null);
+  // Ruler guides: the one being dragged (index null: a new one, at null: over the ruler, about to be removed).
+  const [gdrag, setGdrag] = useState<{ axis: Axis; index: number | null; at: number | null } | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const markX = useRef<SVGLineElement>(null), markY = useRef<SVGLineElement>(null);
+  const guides = guidesOf(skin);
+  const R = show.rulers ? RULER : 0;
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
   const W = skin.module.hp * HP_MM;
@@ -62,10 +71,16 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
 
   const fit = () => {
     const r = wrap.current!.getBoundingClientRect();
-    const s = Math.min((r.width - 40) / W, (r.height - 40) / PANEL_H);
-    setView({ s, tx: (r.width - W * s) / 2, ty: (r.height - PANEL_H * s) / 2 });
+    const s = Math.min((r.width - R - 40) / W, (r.height - R - 40) / PANEL_H);
+    setView({ s, tx: R + (r.width - R - W * s) / 2, ty: R + (r.height - R - PANEL_H * s) / 2 });
   };
   useLayoutEffect(fit, [fitKey, W]);
+  useLayoutEffect(() => {
+    const el = wrap.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const el = wrap.current!;
@@ -165,6 +180,14 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     dispatch({ type: 'checkpoint' });
   };
 
+  // A ruler (index null: pulls out a new guide) or an existing guide. The top ruler gives horizontal guides (y).
+  const startGuide = (axis: Axis, index: number | null) => (e: RPE) => {
+    if (e.button !== 0 || space.current) return;
+    e.stopPropagation();
+    drag.current = { mode: 'guide', axis, index, cx: e.clientX, cy: e.clientY, at: index === null ? null : guides[axis][index], moved: false };
+    wrap.current!.setPointerCapture(e.pointerId);
+  };
+
   // Background: middle button or space+left pans; left drags a selection rectangle; a plain click deselects.
   const onDown = (e: RPE) => {
     if (e.button === 1 || (e.button === 0 && space.current)) {
@@ -194,7 +217,24 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
 
   const onMove = (e: RPE) => {
     const d = drag.current;
+    if (show.rulers) {
+      const r = wrap.current!.getBoundingClientRect();
+      const x = String(e.clientX - r.left), y = String(e.clientY - r.top);
+      markX.current?.setAttribute('x1', x); markX.current?.setAttribute('x2', x);
+      markY.current?.setAttribute('y1', y); markY.current?.setAttribute('y2', y);
+    }
     if (!d) return;
+    if (d.mode === 'guide') {
+      if (!d.moved && Math.abs(e.clientX - d.cx) + Math.abs(e.clientY - d.cy) < 3) return;
+      d.moved = true;
+      const r = wrap.current!.getBoundingClientRect();
+      const sx = e.clientX - r.left, sy = e.clientY - r.top, p = toMm(e);
+      // Back on its ruler, or off the canvas: the guide goes.
+      const off = sx < 0 || sy < 0 || sx > r.width || sy > r.height || (d.axis === 'x' ? sx < RULER : sy < RULER);
+      d.at = off ? null : round3(Math.min(d.axis === 'x' ? W : PANEL_H, Math.max(0, snapV(d.axis === 'x' ? p.x : p.y))));
+      setGdrag({ axis: d.axis, index: d.index, at: d.at });
+      return;
+    }
     if (d.mode === 'marquee') {
       const p = toMm(e);
       if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) * view.s < 4) return;
@@ -219,9 +259,11 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     let dx = snapV(d.ax + p.x - d.sx) - d.ax, dy = snapV(d.ay + p.y - d.sy) - d.ay;
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.s < 3) return;
     d.moved = true;
-    // Ctrl / Cmd held: no smart guides for this move.
-    if (show.smart && d.box && !e.ctrlKey && !e.metaKey) {
-      const s = smartSnap(d.box, { dx: p.x - d.sx, dy: p.y - d.sy }, { dx, dy }, d.others, SMART_PX / view.s, { w: W, h: PANEL_H });
+    // Ctrl / Cmd held: no smart guides for this move. Ruler guides snap whenever they show, smart guides on or off.
+    const rulerGuides = show.rulers && guides.x.length + guides.y.length > 0;
+    if ((show.smart || rulerGuides) && d.box && !e.ctrlKey && !e.metaKey) {
+      const s = smartSnap(d.box, { dx: p.x - d.sx, dy: p.y - d.sy }, { dx, dy }, show.smart ? d.others : [], SMART_PX / view.s,
+        { w: W, h: PANEL_H, centre: show.smart }, rulerGuides ? guides : undefined);
       dx = s.dx; dy = s.dy;
       setHints(s.lines.length || s.gaps.length ? { lines: s.lines, gaps: s.gaps } : null);
     } else setHints(null);
@@ -240,6 +282,11 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     drag.current = null;
     setHints(null);
     if (!d) return;
+    if (d.mode === 'guide') {
+      setGdrag(null);
+      if (d.moved) dispatch({ type: 'edit', fn: draft => { const g = guidesOf(draft); draft.editor = { ...draft.editor, guides: { ...g, [d.axis]: placeGuide(g[d.axis], d.index, d.at) } }; } });
+      return;
+    }
     if (d.mode === 'marquee') {
       setMarquee(null);
       if (!d.moved) { if (!d.add) dispatch({ type: 'select', sel: [] }); return; }
@@ -309,11 +356,17 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       onDrop={onDrop}
     >
       <svg width="100%" height="100%">
+        {/* Under the panel's items, so a control sitting on a guide is still the thing you grab. */}
+        {show.rulers && (['x', 'y'] as const).flatMap(axis => guides[axis].map((v, i) => {
+          const at = (axis === 'x' ? view.tx : view.ty) + v * view.s;
+          const ends = axis === 'x' ? { x1: at, x2: at, y1: RULER, y2: size.h } : { y1: at, y2: at, x1: RULER, x2: size.w };
+          return <line key={axis + i} className="guide-hit" {...ends} onPointerDown={startGuide(axis, i)} style={{ cursor: axis === 'x' ? 'col-resize' : 'row-resize' }} />;
+        }))}
         <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
-          <rect width={W} height={PANEL_H} fill="#1d222c" />
-          {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" />}
+          <rect width={W} height={PANEL_H} fill="#1d222c" pointerEvents="none" />
+          {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" pointerEvents="none" />}
           {show.grid && <GridLines w={W} h={PANEL_H} grid={grid} scale={view.s} />}
-          <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} />
+          <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} pointerEvents="none" />
           {skin.widgets.map((w, i) => (
             <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} linked={linked.has(i)} onDown={startItem('widget', i)} px={1 / view.s} />
           ))}
@@ -339,8 +392,64 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
           {hints && <SmartHints hints={hints} px={1 / view.s} />}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
+        {show.rulers && (() => {
+          // Guides and rulers in screen pixels, over everything: guides run the whole canvas, as in drawing programs.
+          const pos = (axis: Axis, v: number) => (axis === 'x' ? view.tx : view.ty) + v * view.s;
+          const line = (axis: Axis, v: number, cls: string) => (axis === 'x'
+            ? <line className={cls} x1={pos('x', v)} x2={pos('x', v)} y1={RULER} y2={size.h} />
+            : <line className={cls} y1={pos('y', v)} y2={pos('y', v)} x1={RULER} x2={size.w} />);
+          const live = gdrag && gdrag.at !== null ? gdrag : null;
+          return (
+            <g className="rulers">
+              {(['x', 'y'] as const).flatMap(axis => guides[axis].map((v, i) => (gdrag?.axis === axis && gdrag.index === i ? null : (
+                <g key={axis + i}>{line(axis, v, 'guide')}</g>
+              ))))}
+              {live && line(live.axis, live.at!, 'guide live')}
+              <Ruler axis="x" view={view} len={size.w} panel={W} onDown={startGuide('y', null)} />
+              <Ruler axis="y" view={view} len={size.h} panel={PANEL_H} onDown={startGuide('x', null)} />
+              <rect className="ruler-bg" width={RULER} height={RULER} />
+              <line ref={markX} className="ruler-mark" y1={0} y2={RULER} />
+              <line ref={markY} className="ruler-mark" x1={0} x2={RULER} />
+              {live && (live.axis === 'x'
+                ? <text className="guide-at" x={pos('x', live.at!) + 5} y={RULER + 12}>x {mm(live.at!)}</text>
+                : <text className="guide-at" x={RULER + 5} y={pos('y', live.at!) - 5}>y {mm(live.at!)}</text>)}
+            </g>
+          );
+        })()}
       </svg>
     </div>
+  );
+}
+
+const TICK_MM = [0.5, 1, 5, 10, 50, 100];
+const NUMBER_MM = [1, 5, 10, 20, 50, 100, 200];
+
+// One ruler in mm, zero at the panel's corner: the top one (axis x) or the left one (axis y). Ticks at least 6 screen
+// pixels apart, numbers at least 40. Dragging out of it pulls a guide.
+function Ruler({ axis, view, len, panel, onDown }: { axis: Axis; view: View; len: number; panel: number; onDown: (e: RPE) => void }) {
+  const s = view.s, t = axis === 'x' ? view.tx : view.ty;
+  const step = TICK_MM.find(m => m * s >= 6) ?? 100;
+  const numbered = NUMBER_MM.find(m => m * s >= 40 && m >= step) ?? 200;
+  const half = numbered / 2 >= step ? numbered / 2 : numbered;
+  const on = (v: number, m: number) => Math.abs(v / m - Math.round(v / m)) < 1e-6;
+  let d = '';
+  const nums: { p: number; v: number }[] = [];
+  for (let i = Math.ceil((RULER - t) / s / step); i * step * s + t <= len; i++) {
+    const v = round3(i * step), p = round3(t + v * s);
+    const h = on(v, numbered) ? RULER : on(v, half) ? 8 : 4;
+    d += axis === 'x' ? `M${p} ${RULER}v${-h}` : `M${RULER} ${p}h${-h}`;
+    if (on(v, numbered)) nums.push({ p, v });
+  }
+  const a = Math.max(RULER, t), b = Math.min(len, t + panel * s);
+  return (
+    <g onPointerDown={onDown} style={{ cursor: axis === 'x' ? 'row-resize' : 'col-resize' }}>
+      {axis === 'x' ? <rect className="ruler-bg" x={RULER} width={Math.max(0, len - RULER)} height={RULER} /> : <rect className="ruler-bg" y={RULER} height={Math.max(0, len - RULER)} width={RULER} />}
+      {b > a && (axis === 'x' ? <rect className="ruler-panel" x={a} width={b - a} height={RULER} /> : <rect className="ruler-panel" y={a} height={b - a} width={RULER} />)}
+      <path className="ruler-ticks" d={d} />
+      {nums.map(n => (axis === 'x'
+        ? <text key={n.v} className="ruler-num" x={n.p + 2} y={9}>{n.v}</text>
+        : <text key={n.v} className="ruler-num" transform={`translate(9 ${n.p - 2}) rotate(-90)`}>{n.v}</text>))}
+    </g>
   );
 }
 

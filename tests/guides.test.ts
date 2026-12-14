@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { smartSnap, hintsAt, type Box } from '../src/editor/guides.ts';
+import { smartSnap, hintsAt, guidesOf, placeGuide, type Box } from '../src/editor/guides.ts';
 
 const panel = { w: 100, h: 128.5 };
 const sq = (cx: number, cy: number, r = 4): Box => ({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r });
@@ -57,4 +57,27 @@ test('snaps to the panel centre', () => {
 test('hintsAt merges lines at the same place', () => {
   const h = hintsAt(sq(20, 50), [sq(20, 10), sq(20, 90)], panel);
   assert.deepEqual(h.lines.filter(l => l.axis === 'x' && l.at === 20), [{ axis: 'x', at: 20, from: 6, to: 94 }]);
+});
+
+test('snaps centres and edges to ruler guides, centre first', () => {
+  const g = { x: [30], y: [] };
+  assert.equal(smartSnap(sq(10, 10), { dx: 20.4, dy: 0 }, { dx: 20.4, dy: 0 }, [], 1, panel, g).dx, 20);   // centre on 30
+  assert.equal(smartSnap(sq(10, 10), { dx: 16.3, dy: 0 }, { dx: 16.3, dy: 0 }, [], 1, panel, g).dx, 16);   // right edge on 30
+});
+
+test('centre: false leaves the panel centre out', () => {
+  const r = smartSnap(sq(10, 10), { dx: 39.7, dy: 0 }, { dx: 39.7, dy: 0 }, [], 1, { ...panel, centre: false });
+  assert.deepEqual([r.dx, r.lines], [39.7, []]);
+});
+
+test('guidesOf reads the editor block and drops what isn\'t a number', () => {
+  assert.deepEqual(guidesOf({}), { x: [], y: [] });
+  assert.deepEqual(guidesOf({ editor: { guides: { x: [5, 'a', null, 12.5], y: 'no' } } }), { x: [5, 12.5], y: [] });
+});
+
+test('placeGuide adds, moves and removes, sorted without repeats', () => {
+  assert.deepEqual(placeGuide([10, 30], null, 20), [10, 20, 30]);
+  assert.deepEqual(placeGuide([10, 30], 0, 40), [30, 40]);
+  assert.deepEqual(placeGuide([10, 30], 1, null), [10]);
+  assert.deepEqual(placeGuide([10, 30], 0, 30), [30]);
 });

@@ -32,7 +32,7 @@ interface LoadedLibrary { path: string; data: Library; errors: string[]; exists:
 export function App() {
   const [state, dispatch] = useReducer(reducer, initial);
   const { skin, source, sel, dirty } = state;
-  const [show, setShow] = useState<Show>({ grid: true, labels: true, artwork: true, smart: true });
+  const [show, setShow] = useState<Show>({ grid: true, labels: true, artwork: true, smart: true, rulers: true });
   const [assets, setAssets] = useState<Record<string, string | undefined>>({});
   const [artVersion, setArtVersion] = useState(0); // bumped by the reload button: re-reads the artwork from disk
   const [fitKey, setFitKey] = useState(0);
@@ -432,6 +432,8 @@ export function App() {
         ))}
         <label className="check" title="While dragging, snap to other items' centres and edges and to even spacing. Hold Ctrl (Cmd on a Mac) to drag without them.">
           <input type="checkbox" checked={show.smart} onChange={() => toggle('smart')} />smart guides</label>
+        <label className="check" title="Rulers in mm, and the guides pulled out of them. Drag from a ruler onto the panel for a guide; drag a guide back to its ruler to remove it.">
+          <input type="checkbox" checked={show.rulers} onChange={() => toggle('rulers')} />rulers</label>
         <span className="status">{status}</span>
         <select value={uiTheme} onChange={e => setUiTheme(e.target.value as UiTheme)} title="Editor theme (components and artwork keep their colours)">
           <option value="light">Light</option>

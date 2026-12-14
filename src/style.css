@@ -138,6 +138,15 @@ ul.summary li.warn { color: var(--warn); }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }
 .canvas .smart line, .canvas .smart path { fill: none; stroke: #ff3fb4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .canvas .smart text { fill: #ff3fb4; stroke: #1d222c; stroke-width: 0.25em; paint-order: stroke; font-weight: 600; user-select: none; }
+.canvas .rulers .ruler-bg { fill: var(--os8-field); stroke: var(--os8-frame); stroke-width: 1; shape-rendering: crispEdges; }
+.canvas .rulers .ruler-panel { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.canvas .rulers .ruler-ticks { fill: none; stroke: var(--dim); stroke-width: 1; shape-rendering: crispEdges; }
+.canvas .rulers .ruler-num { fill: var(--dim); font-size: 9px; font-family: var(--font-mono); user-select: none; }
+.canvas .rulers .ruler-mark { stroke: var(--accent); stroke-width: 1; pointer-events: none; shape-rendering: crispEdges; }
+.canvas .rulers .guide { stroke: #00b7ff; stroke-width: 1; pointer-events: none; shape-rendering: crispEdges; }
+.canvas .rulers .guide.live { stroke: #7fdcff; stroke-dasharray: 4 3; }
+.canvas .guide-hit { stroke: transparent; stroke-width: 9; }
+.canvas .rulers .guide-at { fill: #7fdcff; stroke: #1d222c; stroke-width: 3px; paint-order: stroke; font-size: 11px; font-weight: 600; pointer-events: none; user-select: none; }
 .canvas .selbox { fill: none; stroke: var(--accent); }
 .canvas .selbox.key { stroke: var(--os8-key); }
 /* An interface entry picked in the Interface list: its widgets glow green. Drawn over the panel, so the same in both themes. */
