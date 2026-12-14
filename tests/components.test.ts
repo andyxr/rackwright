@@ -10,7 +10,7 @@ import { addWidget, componentUses, renameComponent, renameInLibrary } from '../s
 import { makeLibraryValidator, makeValidator } from '../src/core/validate.ts';
 
 const read = (f: string) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
-const tracker = (): Skin => read('../examples/Tracker.skin.json');
+const tracker = (): Skin => read('./fixtures/Tracker.skin.json');
 const validate = makeValidator(read('../schema/skin.schema.json'));
 const validateLib = makeLibraryValidator(read('../schema/components.schema.json'));
 

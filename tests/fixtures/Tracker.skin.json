@@ -1,5 +1,5 @@
 {
-  "$schema": "../schema/skin.schema.json",
+  "$schema": "../../schema/skin.schema.json",
   "specVersion": 1,
   "module": {
     "slug": "Tracker",

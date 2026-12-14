@@ -306,7 +306,7 @@ export function App() {
     if (!confirmDiscard()) return;
     const { skin, source } = await io.loadExample();
     dispatch({ type: 'load', skin, source });
-    setStatus('Loaded the Tracker example. Saving it asks where to write.');
+    setStatus('Loaded the Racker example. Saving it asks where to write.');
   });
   const openFolder = () => run('Open', async () => {
     if (!confirmDiscard()) return;
