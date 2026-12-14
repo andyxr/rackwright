@@ -8,7 +8,15 @@ import { Builder, type BuilderProps } from './editor/Builder.tsx';
 import { renameComponent, renameInLibrary } from './editor/ops.ts';
 import { reducer, initial, onCanvas, newEntriesPref, alignToFirstPref, artOpacityPref, themePref, type UiTheme } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
-import { Canvas, type Show } from './editor/Canvas.tsx';
+import { Canvas, type MenuAt, type Show } from './editor/Canvas.tsx';
+import { ContextMenu, keys, type MenuEntry } from './editor/ContextMenu.tsx';
+import { EDGES, ICON } from './editor/Inspector.tsx';
+import { addLabel, alignUnits, distributeUnits, groupIndexOf, units, widgetEntries, type Edge } from './editor/ops.ts';
+import { footprint, KINDS, PANEL_H } from './core/check.ts';
+import { measureLabel } from './editor/measure.ts';
+import { guidesOf, placeGuide } from './editor/guides.ts';
+import { focusLabelText } from './editor/store.ts';
+import { AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter } from 'lucide-react';
 import { Palette } from './editor/Palette.tsx';
 import { Inspector, duplicateOffset } from './editor/Inspector.tsx';
 import { replicate, copyItems, pasteClip, type Clip, type Offset } from './editor/ops.ts';
@@ -330,6 +338,100 @@ export function App() {
   useEffect(() => { void loadExample(); /* start on the example */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ---- Commands on the canvas selection, shared by the keyboard and the right-click menu.
+  const cs = onCanvas(sel);
+  const duplicate = () => {
+    if (!skin || !cs.length) return;
+    const o = duplicateOffset(skin, cs, lib);
+    const made = replicate(structuredClone(skin), cs, [o]);
+    const fresh = newEntriesPref.get();
+    dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o], false, fresh); }, sel: made });
+  };
+  const copy = () => {
+    const clip = skin && cs.length ? copyItems(skin, cs, duplicateOffset(skin, cs, lib)) : null;
+    if (!clip) return;
+    clipboard.current = { clip, pastes: new Map([[skinKey, 1]]) };
+    setStatus('Copied ' + count(clip.widgets.length, 'widget') + (clip.labels.length ? ' and ' + count(clip.labels.length, 'label') : ''));
+  };
+  const paste = () => {
+    if (!skin || !clipboard.current) return;
+    const { clip, pastes } = clipboard.current, n = pastes.get(skinKey) ?? 0;
+    pastes.set(skinKey, n + 1);
+    const dx = clip.step.dx * n, dy = clip.step.dy * n, panelW = skin.module.hp * HP_MM;
+    const libClasses = new Set(Object.keys(lib?.components ?? {}));
+    const into = (d: typeof skin) => {
+      const r = pasteClip(d, clip, dx, dy, panelW);
+      if (custom.ref && !d.componentLibrary && clip.widgets.some(w => libClasses.has(w.widget))) d.componentLibrary = custom.ref;
+      return r;
+    };
+    const { sel: made, added } = into(structuredClone(skin));
+    dispatch({ type: 'edit', fn: d => { into(d); }, sel: made });
+    setStatus('Pasted ' + count(made.length, 'item') + (added.length ? '; new entries: ' + added.slice(0, 6).join(', ') + (added.length > 6 ? ', …' : '') : ''));
+  };
+  const group = (un: boolean) => dispatch({ type: 'edit', fn: d => (un ? ungroupSelection(d, cs) : groupSelection(d, cs)) });
+  const remove = () => dispatch({ type: 'edit', fn: d => removeSelected(d, cs), sel: [] });
+  const selectAll = () => skin && dispatch({ type: 'select', sel: skin.widgets.map((_, i) => ({ kind: 'widget' as const, i })) });
+
+  // ---- The canvas's right-click menu.
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const menuItems = (): MenuEntry[] => {
+    if (!skin || !menu) return [];
+    const g = skin.editor?.grid ?? 0.5, snapped = (v: number) => round3((skin.editor?.snap ?? true) ? Math.round(v / g) * g : v);
+    const at = { x: snapped(menu.at.x), y: snapped(menu.at.y) }, panel = { w: skin.module.hp * HP_MM, h: PANEL_H };
+    const pasteItem: MenuEntry = { label: 'Paste', keys: keys('V'), disabled: !clipboard.current, run: paste };
+    if (!cs.length) {
+      const onPanel = at.x >= 0 && at.x <= panel.w && at.y >= 0 && at.y <= panel.h;
+      const guide = (axis: 'x' | 'y') => dispatch({ type: 'edit', fn: d => { const gs = guidesOf(d); d.editor = { ...d.editor, guides: { ...gs, [axis]: placeGuide(gs[axis], null, at[axis]) } }; } });
+      return [
+        pasteItem,
+        { label: 'Select all controls', keys: keys('A'), disabled: !skin.widgets.length, run: selectAll },
+        'sep',
+        { label: 'Add label here', disabled: !onPanel, run: () => { focusLabelText.pending = true; dispatch({ type: 'edit', fn: d => { addLabel(d, at.x, at.y); }, sel: [{ kind: 'label', i: skin.labels?.length ?? 0 }] }); } },
+        { label: 'Add vertical guide here (x ' + at.x + ')', disabled: !onPanel || !show.rulers, run: () => guide('x') },
+        { label: 'Add horizontal guide here (y ' + at.y + ')', disabled: !onPanel || !show.rulers, run: () => guide('y') },
+        'sep',
+        { label: 'Fit panel in view', run: () => setFitKey(k => k + 1) },
+      ];
+    }
+    const us = units(skin, cs), grouped = cs.some(s => groupIndexOf(skin, s) >= 0);
+    const oneGroup = us.length === 1 && grouped;
+    // Labels go above the selected controls, each tied to its control. Displays name themselves, so they get none.
+    const labelled = cs.filter(s => s.kind === 'widget' && skin.widgets[s.i].type !== 'display').map(s => s.i);
+    const addLabels = () => {
+      const first = skin.labels?.length ?? 0;
+      focusLabelText.pending = labelled.length === 1;
+      dispatch({
+        type: 'edit',
+        fn: d => { for (const i of labelled) { const w = d.widgets[i], r = (w.type === 'light' ? 1 : footprint(lib, w.widget) ?? 6) / 2; addLabel(d, w.x, w.y - r - 2.5, w.id, w); } },
+        sel: labelled.map((_, k) => ({ kind: 'label' as const, i: first + k })),
+      });
+    };
+    // The interface entry of a lone control, to show in the Interface list.
+    const one = cs.length === 1 && cs[0].kind === 'widget' ? widgetEntries(skin.widgets[cs[0].i])[0] : undefined;
+    const entryAt = one ? skin.interface[KINDS[one.t]].findIndex(e => e.id === one.id) : -1;
+    const align = (e: Edge) => dispatch({ type: 'edit', fn: d => alignUnits(d, cs, e, panel, lib, measureLabel, alignToFirst) });
+    const distribute = (axis: 'x' | 'y') => dispatch({ type: 'edit', fn: d => distributeUnits(d, cs, axis, lib, measureLabel) });
+    return [
+      { label: 'Duplicate', keys: keys('D'), run: duplicate },
+      { label: 'Copy', keys: keys('C'), run: copy },
+      pasteItem,
+      { label: 'Delete', keys: '⌫', run: remove },
+      'sep',
+      { label: 'Group', keys: keys('G'), disabled: cs.length < 2 || oneGroup, run: () => group(false) },
+      { label: 'Ungroup', keys: keys('G', true), disabled: !grouped, run: () => group(true) },
+      'sep',
+      { label: labelled.length > 1 ? 'Add labels (' + labelled.length + ')' : 'Add label', disabled: !labelled.length, run: addLabels },
+      { label: 'Show in Interface', disabled: entryAt < 0, run: () => one && dispatch({ type: 'select', sel: [{ kind: 'group', t: one.t, i: entryAt }] }) },
+      'sep',
+      { icons: [
+        ...EDGES.map(({ e, Icon, title }) => ({ title: title + (us.length === 1 ? ' (to the panel)' : ''), icon: <Icon {...ICON} />, run: () => align(e) })),
+        { title: 'Distribute horizontally', icon: <AlignHorizontalDistributeCenter {...ICON} />, disabled: us.length < 3, run: () => distribute('x') },
+        { title: 'Distribute vertically', icon: <AlignVerticalDistributeCenter {...ICON} />, disabled: us.length < 3, run: () => distribute('y') },
+      ] },
+    ];
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -337,54 +439,21 @@ export function App() {
       // Save works from inside a field too. Fields commit on blur, so blur first and save once that edit has landed.
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (builder || exporting || e.repeat) return;
+        if (builder || exporting || menu || e.repeat) return;
         const field = t.closest<HTMLElement>('input, textarea');
         field?.blur();
         setTimeout(() => { void saveRef.current(); field?.focus(); });
         return;
       }
-      if (builder || exporting || t.closest('input, textarea, select')) return;
+      if (builder || exporting || menu || t.closest('input, textarea, select')) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
-      else if (mod && e.key.toLowerCase() === 'd' && skin && onCanvas(sel).length) {
-        e.preventDefault();
-        const cs = onCanvas(sel), o = duplicateOffset(skin, cs, lib);
-        const made = replicate(structuredClone(skin), cs, [o]);
-        const fresh = newEntriesPref.get();
-        dispatch({ type: 'edit', fn: d => { replicate(d, cs, [o], false, fresh); }, sel: made });
-      }
-      else if (mod && e.key.toLowerCase() === 'c' && skin && onCanvas(sel).length && !window.getSelection()?.toString()) {
-        e.preventDefault();
-        const cs = onCanvas(sel), clip = copyItems(skin, cs, duplicateOffset(skin, cs, lib));
-        if (!clip) return;
-        clipboard.current = { clip, pastes: new Map([[skinKey, 1]]) };
-        setStatus('Copied ' + count(clip.widgets.length, 'widget') + (clip.labels.length ? ' and ' + count(clip.labels.length, 'label') : ''));
-      }
-      else if (mod && e.key.toLowerCase() === 'v' && skin && clipboard.current) {
-        e.preventDefault();
-        const { clip, pastes } = clipboard.current, n = pastes.get(skinKey) ?? 0;
-        pastes.set(skinKey, n + 1);
-        const dx = clip.step.dx * n, dy = clip.step.dy * n, panelW = skin.module.hp * HP_MM;
-        const libClasses = new Set(Object.keys(lib?.components ?? {}));
-        const paste = (d: typeof skin) => {
-          const r = pasteClip(d, clip, dx, dy, panelW);
-          if (custom.ref && !d.componentLibrary && clip.widgets.some(w => libClasses.has(w.widget))) d.componentLibrary = custom.ref;
-          return r;
-        };
-        const { sel: made, added } = paste(structuredClone(skin));
-        dispatch({ type: 'edit', fn: d => { paste(d); }, sel: made });
-        setStatus('Pasted ' + count(made.length, 'item') + (added.length ? '; new entries: ' + added.slice(0, 6).join(', ') + (added.length > 6 ? ', …' : '') : ''));
-      }
-      else if (mod && e.key.toLowerCase() === 'g' && onCanvas(sel).length > (e.shiftKey ? 0 : 1)) {
-        e.preventDefault();
-        const cs = onCanvas(sel);
-        dispatch({ type: 'edit', fn: d => (e.shiftKey ? ungroupSelection(d, cs) : groupSelection(d, cs)) });
-      }
-      else if (mod && e.key.toLowerCase() === 'a' && skin) {
-        e.preventDefault();
-        dispatch({ type: 'select', sel: skin.widgets.map((_, i) => ({ kind: 'widget' as const, i })) });
-      }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && onCanvas(sel).length) dispatch({ type: 'edit', fn: d => removeSelected(d, onCanvas(sel)), sel: [] });
+      else if (mod && e.key.toLowerCase() === 'd' && skin && cs.length) { e.preventDefault(); duplicate(); }
+      else if (mod && e.key.toLowerCase() === 'c' && skin && cs.length && !window.getSelection()?.toString()) { e.preventDefault(); copy(); }
+      else if (mod && e.key.toLowerCase() === 'v' && skin && clipboard.current) { e.preventDefault(); paste(); }
+      else if (mod && e.key.toLowerCase() === 'g' && cs.length > (e.shiftKey ? 0 : 1)) { e.preventDefault(); group(e.shiftKey); }
+      else if (mod && e.key.toLowerCase() === 'a' && skin) { e.preventDefault(); selectAll(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && cs.length) remove();
       else if (e.key === 'Escape') dispatch({ type: 'select', sel: [] });
       else if (e.key.startsWith('Arrow') && onCanvas(sel).length && skin) {
         e.preventDefault();
@@ -396,7 +465,8 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sel, skin, builder, exporting, lib, skinKey, custom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel, skin, builder, exporting, menu, lib, skinKey, custom]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
@@ -461,12 +531,13 @@ export function App() {
             {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} onNewControl={canBuild ? () => setBuilder({}) : null} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
           </aside>
           <main className="stage">
-            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} artOpacity={artOpacity} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} />
+            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} artOpacity={artOpacity} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} onMenu={setMenu} />
             <Problems result={result} extra={extraProblems} skin={skin} dispatch={dispatch} />
           </main>
           <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst}
             theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }}
             library={{ lib, path: library?.path ?? null, canBuild, openBuilder: name => setBuilder({ editing: name }), remove: removeControl }} />
+          {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={closeMenu} />}
           {exporting && <ExportDialog skin={skin} assets={assets} onClose={() => setExporting(false)} onDone={m => { setExporting(false); setStatus(m); }} />}
           {builder && library && (
             <Builder lib={library.data} editing={builder.editing} themeColors={skin.theme?.colors ?? {}} svgFiles={svgFiles}
