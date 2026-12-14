@@ -1,4 +1,4 @@
-# rack-skin-editor
+# Rackwright
 
 A drag-and-drop editor for designing VCV Rack module panels **before** the module is built: start from your artwork, drop real Rack components (or your plugin's own) onto it, name them, set the theme, and save a skin file. A plugin's own generator turns that file into the module's C++ scaffolding, so the panel you designed is the module you build.
 
@@ -56,7 +56,7 @@ New controls appear at the top of the palette and in the widget Class field, dra
 
 ## Workflow: a brand new module (ljomi-systems)
 
-How the editor fits with a plugin that has a skin generator, using ljomi-systems as the example. The `node tools/...` and `sh build.sh` commands below are the plugin's own scripts: run them from the `ljomi-systems` folder, not from rack-skin-editor. Here's the whole loop:
+How the editor fits with a plugin that has a skin generator, using ljomi-systems as the example. The `node tools/...` and `sh build.sh` commands below are the plugin's own scripts: run them from the `ljomi-systems` folder, not from the Rackwright folder. Here's the whole loop:
 
 > An illustrated version of this workflow and the next section, with screenshots and diagrams of how to line up the panel artwork with the controls: [docs/new-module-guide.html](docs/new-module-guide.html) (open it in a browser).
 
@@ -72,7 +72,7 @@ How the editor fits with a plugin that has a skin generator, using ljomi-systems
    You don't have to finish the artwork before laying out the controls. The skin only points at the SVG, and neither tool writes the other's file, so go back and forth. It works best to block out the background and main zones first, place the controls (step 3), then add section panels, dividers and other flourishes around where they ended up. The editor reads the SVG when it loads the skin, so reopen the skin to see your changes. Both measure in millimetres from the top left, so the inspector's coordinates carry straight over to the SVG (as long as its viewBox is in mm; see [Lining up artwork with the controls](#lining-up-artwork-with-the-controls)). If you saved from SVG-Edit, click ↻: Problems offers **Fix size** and **Remove images** for what SVG-Edit leaves behind (or run `node tools/check_panel.mjs --fix res/Delay.svg`).
 
    Keep text out of the SVG (labels come from the skin), and don't draw the controls themselves, only what sits behind them. The editor lints it under Problems with the plugin's check_panel (`node tools/check_panel.mjs` from the terminal).
-3. **Lay out the controls in the editor.** In rack-skin-editor, run `npm run dev`, then click **Open folder…** and pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and buttons, name them, set ranges and add labels, then **Save**. For your own jacks, knobs, switches or buttons, make them with **+ New control…** first (see Custom components above).
+3. **Lay out the controls in the editor.** In the Rackwright folder, run `npm run dev`, then click **Open folder…** and pick the `ljomi-systems` folder. Choose `design/delay/Delay.skin.json` from the dropdown. Drag in knobs, jacks and buttons, name them, set ranges and add labels, then **Save**. For your own jacks, knobs, switches or buttons, make them with **+ New control…** first (see Custom components above).
 4. **Regenerate the C++ from the skin.** **Save** in the editor does this: it runs gen_skin and writes `src/delay/DelaySkin.hpp` when it changes. From the terminal, in the `ljomi-systems` folder:
    ```
     node tools/gen_skin.mjs design/delay/Delay.skin.json
