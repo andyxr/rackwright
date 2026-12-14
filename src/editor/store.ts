@@ -33,6 +33,12 @@ export const themePref = {
   apply(v: UiTheme) { document.documentElement.dataset.theme = v; },
 };
 
+/** How opaque the canvas draws the panel artwork, 0 to 1. Remembered. */
+export const artOpacityPref = {
+  get(): number { try { const v = Number(localStorage.getItem('rse.artOpacity') ?? 1); return v >= 0 && v <= 1 ? v : 1; } catch { return 1; } },
+  set(v: number) { try { localStorage.setItem('rse.artOpacity', String(v)); } catch { /* private mode */ } },
+};
+
 /** Set when the UI adds a label, so the inspector focuses its text field once. */
 export const focusLabelText = { pending: false };
 export const onCanvas = (sel: SelItem[]) => sel.filter((s): s is CanvasSel => s.kind !== 'group');

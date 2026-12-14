@@ -14,7 +14,8 @@ import { measureLabel } from './measure.ts';
 import { distances, guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
 import type { Label } from '../core/types.ts';
 
-export interface Show { grid: boolean; labels: boolean; artwork: boolean; smart: boolean; rulers: boolean }
+/** controls: false draws the controls as outlines, so the artwork under them shows. */
+export interface Show { grid: boolean; labels: boolean; artwork: boolean; controls: boolean; smart: boolean; rulers: boolean }
 /** Ruler thickness, in screen pixels. */
 const RULER = 20;
 /** Smart guides reach this far, in screen pixels. */
@@ -35,6 +36,8 @@ interface Props {
   dispatch: Dispatch<Action>;
   assets: Record<string, string | undefined>;
   show: Show;
+  /** How opaque the artwork is drawn, 0 to 1. */
+  artOpacity?: number;
   fitKey: number;
   /** Translucent copies of the selection at these offsets (array preview). */
   ghosts?: Offset[];
@@ -50,7 +53,7 @@ export const LABEL_DND = 'application/x-skin-label';
 /** A new display dragged from the palette. */
 export const DISPLAY_DND = 'application/x-skin-display';
 
-export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [], keyFirst = false }: Props) {
+export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitKey, ghosts = [], keyFirst = false }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
@@ -384,11 +387,11 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
         }))}
         <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
           <rect width={W} height={PANEL_H} fill="#1d222c" pointerEvents="none" />
-          {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" pointerEvents="none" />}
+          {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" pointerEvents="none" opacity={artOpacity} />}
           {show.grid && <GridLines w={W} h={PANEL_H} grid={grid} scale={view.s} />}
           <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} pointerEvents="none" />
           {skin.widgets.map((w, i) => (
-            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} linked={linked.has(i)} onDown={startItem('widget', i)} px={1 / view.s} />
+            <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} linked={linked.has(i)} onDown={startItem('widget', i)} px={1 / view.s} outline={!show.controls} />
           ))}
           {show.labels && (skin.labels ?? []).map((l, i) => (
             <LabelView key={i} l={l} skin={skin} selected={isSel('label', i)} isKey={isKey('label', i)} onDown={startItem('label', i)} />
@@ -556,8 +559,10 @@ function GridLines({ w, h, grid, scale }: { w: number; h: number; grid: number; 
   );
 }
 
-function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px }: {
+function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px, outline }: {
   w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; isKey?: boolean; linked?: boolean; onDown: (e: RPE) => void; px: number;
+  /** Draw only its footprint and centre, see-through but still there to click. */
+  outline?: boolean;
 }) {
   const box = 'selbox' + (isKey ? ' key' : '');
   const { lib } = useContext(CustomCtx);
@@ -565,10 +570,12 @@ function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px }: {
     const pv = w.preview ? assets[w.preview] : undefined;
     return (
       <g onPointerDown={onDown} className="item">
-        {pv
-          ? <image href={pv} x={w.x} y={w.y} width={w.w} height={w.h} preserveAspectRatio="none" />
-          : <rect x={w.x} y={w.y} width={w.w} height={w.h} fill="#05080fdd" stroke="#3b5470" strokeWidth={0.2} />}
-        {!pv && <text x={w.x + 1} y={w.y + 2.5} fontSize={2} fill="#7f93ad">{w.widget}{w.index !== undefined ? ' ' + w.index : ''}</text>}
+        {outline
+          ? <rect className="outline" x={w.x} y={w.y} width={w.w} height={w.h} strokeWidth={1.5 * px} />
+          : pv
+            ? <image href={pv} x={w.x} y={w.y} width={w.w} height={w.h} preserveAspectRatio="none" />
+            : <rect x={w.x} y={w.y} width={w.w} height={w.h} fill="#05080fdd" stroke="#3b5470" strokeWidth={0.2} />}
+        {!pv && !outline && <text x={w.x + 1} y={w.y + 2.5} fontSize={2} fill="#7f93ad">{w.widget}{w.index !== undefined ? ' ' + w.index : ''}</text>}
         {linked && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className="linkbox" strokeWidth={2 * px} />}
         {selected && <rect x={w.x - 0.4} y={w.y - 0.4} width={(w.w ?? 0) + 0.8} height={(w.h ?? 0) + 0.8} className={box} strokeWidth={(isKey ? 3 : 2) * px} />}
       </g>
@@ -578,7 +585,13 @@ function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px }: {
   const lightMm = w.light ? LIGHT_MM[w.light.size ?? 'medium'] : undefined;
   return (
     <g transform={`translate(${w.x} ${w.y})${w.rotation ? ` rotate(${w.rotation})` : ''}`} onPointerDown={onDown} className="item">
-      <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />
+      {outline ? (() => {
+        const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2, c = Math.min(r, 1);
+        return <>
+          <circle className="outline" r={r} strokeWidth={1.5 * px} />
+          <path className="outline" d={`M${-c} 0H${c}M0 ${-c}V${c}`} strokeWidth={px} />
+        </>;
+      })() : <Glyph cls={w.widget} isLight={w.type === 'light'} lightColor={lightColor} lightMm={lightMm} />}
       {(selected || linked) && (() => {
         const r = (w.type === 'light' ? lightSize(w.widget, w.size) : footprint(lib, w.widget) ?? 6) / 2 + 0.5;
         return <>
