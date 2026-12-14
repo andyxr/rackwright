@@ -138,6 +138,9 @@ ul.summary li.warn { color: var(--warn); }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }
 .canvas .smart line, .canvas .smart path { fill: none; stroke: #ff3fb4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .canvas .smart text { fill: #ff3fb4; stroke: #1d222c; stroke-width: 0.25em; paint-order: stroke; font-weight: 600; user-select: none; }
+.canvas .dist path { fill: none; stroke: #ffa530; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.canvas .dist text { fill: #ffa530; stroke: #1d222c; stroke-width: 0.25em; paint-order: stroke; font-weight: 600; user-select: none; }
+.canvas .dist text.sub { font-weight: 400; opacity: .85; }
 .canvas .rulers .ruler-bg { fill: var(--os8-field); stroke: var(--os8-frame); stroke-width: 1; shape-rendering: crispEdges; }
 .canvas .rulers .ruler-panel { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
 .canvas .rulers .ruler-ticks { fill: none; stroke: var(--dim); stroke-width: 1; shape-rendering: crispEdges; }
