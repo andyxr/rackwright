@@ -218,7 +218,7 @@ function LabelPanel({ skin, i, l, edit }: { skin: Skin; i: number; l: Label; edi
   );
 }
 
-const EDGES: { e: Edge; Icon: LucideIcon; title: string }[] = [
+export const EDGES: { e: Edge; Icon: LucideIcon; title: string }[] = [
   { e: 'left', Icon: AlignStartVertical, title: 'Align left edges' },
   { e: 'center', Icon: AlignCenterVertical, title: 'Align horizontal centres' },
   { e: 'right', Icon: AlignEndVertical, title: 'Align right edges' },
@@ -226,7 +226,7 @@ const EDGES: { e: Edge; Icon: LucideIcon; title: string }[] = [
   { e: 'middle', Icon: AlignCenterHorizontal, title: 'Align vertical middles' },
   { e: 'bottom', Icon: AlignEndHorizontal, title: 'Align bottom edges' },
 ];
-const ICON = { size: 18, strokeWidth: 1.75 };
+export const ICON = { size: 18, strokeWidth: 1.75 };
 
 // Group / ungroup, then align and distribute. Each group counts as one thing.
 function ArrangePanel({ skin, sel, edit, toFirst, setToFirst }: {

@@ -12,6 +12,7 @@ import { fontCss } from './fonts.ts';
 import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
 import { SCREW_MM, keepClearOf, screwHoles } from './panel.ts';
+import { IS_MAC } from './ContextMenu.tsx';
 import { distances, guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
 import type { Label } from '../core/types.ts';
 
@@ -44,7 +45,14 @@ interface Props {
   ghosts?: Offset[];
   /** Align to first selected is on: outline the first selected unit in its own colour. */
   keyFirst?: boolean;
+  /** A right-click: where on screen, where on the panel (mm), and whether it was on an item (which is then selected). */
+  onMenu?: (m: MenuAt) => void;
 }
+export interface MenuAt { x: number; y: number; at: { x: number; y: number }; onItem: boolean }
+/** A right-click, or the Mac's Ctrl-click. */
+const isMenuClick = (e: RPE) => e.button === 2 || (IS_MAC && e.button === 0 && e.ctrlKey);
+/** The key that adds to the selection, with Shift: Ctrl, or Cmd on a Mac (where Ctrl-click opens the menu). */
+const addKey = (e: RPE) => e.shiftKey || (IS_MAC ? e.metaKey : e.ctrlKey);
 
 export const DND_TYPE = 'application/x-rack-component';
 /** An interface element dragged from the inspector: { t, id, index }. */
@@ -54,7 +62,8 @@ export const LABEL_DND = 'application/x-skin-label';
 /** A new display dragged from the palette. */
 export const DISPLAY_DND = 'application/x-skin-display';
 
-export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitKey, ghosts = [], keyFirst = false }: Props) {
+export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitKey, ghosts = [], keyFirst = false, onMenu }: Props) {
+  const menuOnItem = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
@@ -161,6 +170,13 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
   }));
 
   const startItem = (kind: CanvasSel['kind'], i: number) => (e: RPE) => {
+    if (isMenuClick(e)) {
+      // The menu is about the selection: an item outside it becomes the selection first.
+      e.stopPropagation();
+      menuOnItem.current = true;
+      if (!isSel(kind, i)) dispatch({ type: 'select', sel: expandToGroups(skin, [{ kind, i }]) });
+      return;
+    }
     if (e.button !== 0 || space.current) return; // let the background handler pan
     e.stopPropagation();
     const cur = onCanvas(sel);
@@ -170,7 +186,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
     const wasSel = isSel(kind, i);
     // Shift or Ctrl adds to the selection. On an item already in it, they take it out again, but only on release
     // without a drag, so a shift-drag (constrained to an axis) can start on a selected item.
-    const adding = e.shiftKey || e.ctrlKey;
+    const adding = addKey(e);
     if (adding) { if (!wasSel) next = [...cur, ...hit.filter(h => !isSel(h.kind, h.i))]; }
     else if (!wasSel) next = hit;
     if (next.length !== sel.length || !isSel(kind, i)) dispatch({ type: 'select', sel: next });
@@ -193,7 +209,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
 
   // A display's resize handle: drags that edge or corner, the opposite ones stay put.
   const startResize = (i: number, handle: Handle) => (e: RPE) => {
-    if (e.button !== 0 || space.current) return;
+    if (isMenuClick(e) || e.button !== 0 || space.current) return;
     e.stopPropagation();
     const w = skin.widgets[i];
     drag.current = { mode: 'resize', i, handle, box: { x: w.x, y: w.y, w: w.w ?? 0, h: w.h ?? 0 }, moved: false };
@@ -203,7 +219,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
 
   // A ruler (index null: pulls out a new guide) or an existing guide. The top ruler gives horizontal guides (y).
   const startGuide = (axis: Axis, index: number | null) => (e: RPE) => {
-    if (e.button !== 0 || space.current) return;
+    if (isMenuClick(e) || e.button !== 0 || space.current) return;
     e.stopPropagation();
     drag.current = { mode: 'guide', axis, index, cx: e.clientX, cy: e.clientY, at: index === null ? null : guides[axis][index], moved: false };
     wrap.current!.setPointerCapture(e.pointerId);
@@ -211,12 +227,13 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
 
   // Background: middle button or space+left pans; left drags a selection rectangle; a plain click deselects.
   const onDown = (e: RPE) => {
+    if (isMenuClick(e)) { menuOnItem.current = false; return; }
     if (e.button === 1 || (e.button === 0 && space.current)) {
       e.preventDefault();
       drag.current = { mode: 'pan', cx: e.clientX, cy: e.clientY, tx: view.tx, ty: view.ty, moved: false };
     } else if (e.button === 0) {
       const p = toMm(e);
-      drag.current = { mode: 'marquee', x0: p.x, y0: p.y, add: e.shiftKey || e.ctrlKey, moved: false };
+      drag.current = { mode: 'marquee', x0: p.x, y0: p.y, add: addKey(e), moved: false };
     } else return;
     wrap.current!.setPointerCapture(e.pointerId);
   };
@@ -378,6 +395,14 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
       onPointerCancel={onUp}
       onDragOver={e => { if (e.dataTransfer.types.includes(DND_TYPE) || e.dataTransfer.types.includes(ENTRY_DND) || e.dataTransfer.types.includes(LABEL_DND) || e.dataTransfer.types.includes(DISPLAY_DND)) e.preventDefault(); }}
       onDrop={onDrop}
+      onContextMenu={e => {
+        e.preventDefault();
+        if (drag.current || !onMenu) return;
+        const onItem = menuOnItem.current;
+        menuOnItem.current = false;
+        if (!onItem) dispatch({ type: 'select', sel: [] });
+        onMenu({ x: e.clientX, y: e.clientY, at: toMm(e), onItem });
+      }}
     >
       <svg width="100%" height="100%">
         {/* Under the panel's items, so a control sitting on a guide is still the thing you grab. */}
