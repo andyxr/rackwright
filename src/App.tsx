@@ -6,7 +6,7 @@ import { checkArtwork } from './core/artwork.ts';
 import { LIBRARY_PATH, emptyLibrary, filesOf, relPath, type Library } from './core/library.ts';
 import { Builder, type BuilderProps } from './editor/Builder.tsx';
 import { renameComponent, renameInLibrary } from './editor/ops.ts';
-import { reducer, initial, onCanvas, newEntriesPref, alignToFirstPref, themePref, type UiTheme } from './editor/store.ts';
+import { reducer, initial, onCanvas, newEntriesPref, alignToFirstPref, artOpacityPref, themePref, type UiTheme } from './editor/store.ts';
 import { InterfacePanel } from './editor/InterfacePanel.tsx';
 import { Canvas, type Show } from './editor/Canvas.tsx';
 import { Palette } from './editor/Palette.tsx';
@@ -32,7 +32,9 @@ interface LoadedLibrary { path: string; data: Library; errors: string[]; exists:
 export function App() {
   const [state, dispatch] = useReducer(reducer, initial);
   const { skin, source, sel, dirty } = state;
-  const [show, setShow] = useState<Show>({ grid: true, labels: true, artwork: true, smart: true, rulers: true });
+  const [show, setShow] = useState<Show>({ grid: true, labels: true, artwork: true, controls: true, smart: true, rulers: true });
+  const [artOpacity, setArtOpacityState] = useState(artOpacityPref.get);
+  const setArtOpacity = (v: number) => { artOpacityPref.set(v); setArtOpacityState(v); };
   const [assets, setAssets] = useState<Record<string, string | undefined>>({});
   const [artVersion, setArtVersion] = useState(0); // bumped by the reload button: re-reads the artwork from disk
   const [fitKey, setFitKey] = useState(0);
@@ -427,7 +429,13 @@ export function App() {
         <button onClick={() => dispatch({ type: 'redo' })} disabled={!state.future.length}>Redo</button>
         <span className="sep" />
         <button onClick={() => setFitKey(k => k + 1)}>Fit</button>
-        {(['artwork', 'labels', 'grid'] as const).map(k => (
+        <label className="check"><input type="checkbox" checked={show.artwork} onChange={() => toggle('artwork')} />artwork</label>
+        <input type="range" min={0} max={100} step={5} value={Math.round(artOpacity * 100)} disabled={!show.artwork}
+          onChange={e => setArtOpacity(Number(e.target.value) / 100)} onPointerUp={e => e.currentTarget.blur()}
+          title={'Artwork opacity: ' + Math.round(artOpacity * 100) + '% (in the editor only)'} aria-label="Artwork opacity" />
+        <label className="check" title="Untick to draw the controls as outlines, so the artwork under them shows">
+          <input type="checkbox" checked={show.controls} onChange={() => toggle('controls')} />controls</label>
+        {(['labels', 'grid'] as const).map(k => (
           <label key={k} className="check"><input type="checkbox" checked={show[k]} onChange={() => toggle(k)} />{k}</label>
         ))}
         <label className="check" title="While dragging, snap to other items' centres and edges and to even spacing. Hold Ctrl (Cmd on a Mac) to drag without them.">
@@ -451,7 +459,7 @@ export function App() {
             {tab === 'components' ? <Palette skin={skin} dispatch={dispatch} onNewControl={canBuild ? () => setBuilder({}) : null} /> : <InterfacePanel skin={skin} sel={sel} dispatch={dispatch} />}
           </aside>
           <main className="stage">
-            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} />
+            <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} artOpacity={artOpacity} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} />
             <Problems result={result} extra={extraProblems} skin={skin} dispatch={dispatch} />
           </main>
           <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst}
