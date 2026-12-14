@@ -136,6 +136,8 @@ ul.summary li.warn { color: var(--warn); }
 .canvas .item { cursor: move; }
 .canvas text.label { cursor: move; user-select: none; }
 .canvas text.label.sel { stroke: var(--accent); stroke-width: .35px; paint-order: stroke; }
+.canvas .smart line, .canvas .smart path { fill: none; stroke: #ff3fb4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.canvas .smart text { fill: #ff3fb4; stroke: #1d222c; stroke-width: 0.25em; paint-order: stroke; font-weight: 600; user-select: none; }
 .canvas .selbox { fill: none; stroke: var(--accent); }
 .canvas .selbox.key { stroke: var(--os8-key); }
 /* An interface entry picked in the Interface list: its widgets glow green. Drawn over the panel, so the same in both themes. */

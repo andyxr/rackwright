@@ -9,14 +9,17 @@ import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
-import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
+import { smartSnap, type Box, type Hints } from './guides.ts';
 import type { Label } from '../core/types.ts';
 
-export interface Show { grid: boolean; labels: boolean; artwork: boolean }
+export interface Show { grid: boolean; labels: boolean; artwork: boolean; smart: boolean }
+/** Smart guides reach this far, in screen pixels. */
+const SMART_PX = 6;
 interface View { tx: number; ty: number; s: number }
 type Drag =
-  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[] }
+  | { mode: 'move'; sx: number; sy: number; ax: number; ay: number; items: { kind: CanvasSel['kind']; i: number; x: number; y: number }[]; moved: boolean; hit?: CanvasSel[]; box: Box | null; others: Box[] }
   | { mode: 'pan'; cx: number; cy: number; tx: number; ty: number; moved: boolean }
   | { mode: 'marquee'; x0: number; y0: number; add: boolean; moved: boolean }
   | { mode: 'resize'; i: number; handle: Handle; box: { x: number; y: number; w: number; h: number }; moved: boolean };
@@ -50,6 +53,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
   const drag = useRef<Drag | null>(null);
   const { lib, ref: libRef } = useContext(CustomCtx);
   const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [hints, setHints] = useState<Hints | null>(null);
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
   const W = skin.module.hp * HP_MM;
@@ -137,10 +141,16 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       const t = labelTarget(l);
       if (t && keys.has(t) && !next.some(s => s.kind === 'label' && s.i === li)) items.push({ kind: 'label', i: li, x: l.x, y: l.y });
     });
+    // Smart guides: the moving controls (labels only when no control moves) against everything of that sort staying put.
+    const moving = next.some(s => s.kind === 'widget') ? next.filter(s => s.kind === 'widget') : next;
+    const stays = (k: CanvasSel['kind'], n: number) => !items.some(it => it.kind === k && it.i === n);
+    const still: CanvasSel[] = skin.widgets.flatMap((_, n) => (stays('widget', n) ? [{ kind: 'widget' as const, i: n }] : []));
+    if (moving[0]?.kind === 'label' && show.labels) (skin.labels ?? []).forEach((_, n) => { if (stays('label', n)) still.push({ kind: 'label', i: n }); });
     const p = toMm(e);
     const anchor = kind === 'widget' ? skin.widgets[i] : skin.labels![i];
     // A click (no drag) on an already selected item makes it the first selected, the one others align to.
-    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false, hit: wasSel && cur.length > 1 ? hit : undefined };
+    drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false, hit: wasSel && cur.length > 1 ? hit : undefined,
+      box: bounds(skin, moving, lib, measureLabel), others: still.map(s => itemBox(skin, s, lib, measureLabel)) };
     wrap.current!.setPointerCapture(e.pointerId);
     dispatch({ type: 'checkpoint' });
   };
@@ -206,9 +216,15 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       return;
     }
     const p = toMm(e);
-    const dx = snapV(d.ax + p.x - d.sx) - d.ax, dy = snapV(d.ay + p.y - d.sy) - d.ay;
+    let dx = snapV(d.ax + p.x - d.sx) - d.ax, dy = snapV(d.ay + p.y - d.sy) - d.ay;
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.s < 3) return;
     d.moved = true;
+    // Ctrl / Cmd held: no smart guides for this move.
+    if (show.smart && d.box && !e.ctrlKey && !e.metaKey) {
+      const s = smartSnap(d.box, { dx: p.x - d.sx, dy: p.y - d.sy }, { dx, dy }, d.others, SMART_PX / view.s, { w: W, h: PANEL_H });
+      dx = s.dx; dy = s.dy;
+      setHints(s.lines.length || s.gaps.length ? { lines: s.lines, gaps: s.gaps } : null);
+    } else setHints(null);
     dispatch({
       type: 'edit', history: false, fn: draft => {
         for (const it of d.items) {
@@ -222,6 +238,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
   const onUp = (e: RPE) => {
     const d = drag.current;
     drag.current = null;
+    setHints(null);
     if (!d) return;
     if (d.mode === 'marquee') {
       setMarquee(null);
@@ -319,6 +336,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
                 style={{ cursor: cursor(h) }} onPointerDown={startResize(cs[0].i, h)} />;
             });
           })()}
+          {hints && <SmartHints hints={hints} px={1 / view.s} />}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
       </svg>
@@ -339,6 +357,34 @@ function GroupBoxes({ skin, sel, keyUnit }: { skin: Skin; sel: CanvasSel[]; keyU
         const pad = 1;
         const key = keyUnit.length > 0 && groupIndexOf(skin, keyUnit[0]) === gi;
         return <rect key={gi} className={'groupbox' + (key ? ' key' : '')} x={b.x0 - pad} y={b.y0 - pad} width={b.x1 - b.x0 + 2 * pad} height={b.y1 - b.y0 + 2 * pad} strokeWidth={1.5} />;
+      })}
+    </g>
+  );
+}
+
+const mm = (v: number) => String(Math.round(v * 100) / 100);
+
+// Smart guides for the move in progress: lines through what lines up, and each equal gap with its size in mm.
+function SmartHints({ hints, px }: { hints: Hints; px: number }) {
+  const tick = 4 * px;
+  return (
+    <g className="smart" pointerEvents="none">
+      {hints.lines.map((l, k) => (l.axis === 'x'
+        ? <line key={'l' + k} x1={l.at} x2={l.at} y1={l.from} y2={l.to} />
+        : <line key={'l' + k} y1={l.at} y2={l.at} x1={l.from} x2={l.to} />))}
+      {hints.gaps.map((g, k) => {
+        const mid = (g.from + g.to) / 2, text = mm(g.to - g.from);
+        return g.axis === 'x' ? (
+          <g key={'g' + k}>
+            <path d={`M${g.from} ${g.cross}H${g.to}M${g.from} ${g.cross - tick}v${2 * tick}M${g.to} ${g.cross - tick}v${2 * tick}`} />
+            <text x={mid} y={g.cross - 6 * px} fontSize={11 * px} textAnchor="middle">{text}</text>
+          </g>
+        ) : (
+          <g key={'g' + k}>
+            <path d={`M${g.cross} ${g.from}V${g.to}M${g.cross - tick} ${g.from}h${2 * tick}M${g.cross - tick} ${g.to}h${2 * tick}`} />
+            <text x={g.cross + 6 * px} y={mid} fontSize={11 * px} dominantBaseline="central">{text}</text>
+          </g>
+        );
       })}
     </g>
   );
