@@ -6,8 +6,7 @@ reads and writes it; the plugin repo turns it into `C++`. It is the only thing t
 
 - Schema: [`schema/skin.schema.json`](schema/skin.schema.json) (JSON Schema 2020-12).
 - Checks a schema can't express: `node tools/validate.mjs <file> [--against=<older file>]`.
-- Worked example: [`examples/Tracker.skin.json`](examples/Tracker.skin.json), Ljomi Systems Tracker (42 HP,
-  126 widgets) expressed in this format and checked against its real panel.
+- Worked example: [`examples/Racker.skin.json`](examples/Racker.skin.json), a made-up 24 HP filter (12 widgets).
 
 ## Conventions
 

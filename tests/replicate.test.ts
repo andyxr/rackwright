@@ -5,7 +5,7 @@ import type { Skin } from '../src/core/types.ts';
 import { check } from '../src/core/check.ts';
 import { replicate, describeReplicate, gridOffsets } from '../src/editor/ops.ts';
 
-const tracker = (): Skin => JSON.parse(fs.readFileSync(new URL('../examples/Tracker.skin.json', import.meta.url), 'utf8'));
+const tracker = (): Skin => JSON.parse(fs.readFileSync(new URL('./fixtures/Tracker.skin.json', import.meta.url), 'utf8'));
 
 function blank(): Skin {
   return {

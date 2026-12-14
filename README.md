@@ -8,7 +8,7 @@ Status: the file format is drafted ([SPEC.md](SPEC.md)); the editor is scaffolde
 
 ```
 npm install
-npm run dev        # http://localhost:5173, opens on the Tracker example
+npm run dev        # http://localhost:5173, opens on the Racker example
 ```
 
 Click **Open folder…** and pick your **plugin's root folder** (the one with `plugin.json`), not a module's folder. A skin points at files all over the plugin: its artwork (`../../res/Tracker.svg`), theme fonts and custom control SVGs, and the browser can only read files inside the folder you opened. The component builder also writes into `res/components/` and `design/components.json`, so it only appears when the root is open.
@@ -139,6 +139,5 @@ A section panel around a knob at (15, 40) that should be 20 mm square: x = 15 - 
 - `src/core/`: types, `check.ts` (semantic rules) and `validate.ts` (schema + check), shared by the CLI and the editor.
 - `src/editor/`: the editor UI (React + Vite).
 - `tools/validate.mjs`: CLI validator (`node tools/validate.mjs <file> [--against=<older>]`; Node >= 22.18).
-- `examples/Tracker.skin.json`: a real 42 HP module in the format.
-
+- `examples/Racker.skin.json`: the example the editor opens on, a made-up 24 HP filter with a few knobs and jacks.
 `npm run validate` checks the example, `npm test` runs the unit tests (Node's test runner), and `npm run build` type-checks and builds.

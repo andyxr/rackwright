@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import type { Skin } from '../src/core/types.ts';
 import { layoutSvg, DEFAULT_EXPORT, type ExportAssets } from '../src/editor/exportSvg.ts';
 
-const tracker = (): Skin => JSON.parse(fs.readFileSync(new URL('../examples/Tracker.skin.json', import.meta.url), 'utf8'));
+const tracker = (): Skin => JSON.parse(fs.readFileSync(new URL('./fixtures/Tracker.skin.json', import.meta.url), 'utf8'));
 const none: ExportAssets = { pictures: {} };
 
 test('root is millimetres: size and viewBox match the panel', () => {

@@ -6,9 +6,9 @@ import type { Source } from './store.ts';
 export const serialize = (skin: Skin) => JSON.stringify(skin, null, 2) + '\n';
 
 export async function loadExample(): Promise<{ skin: Skin; source: Source }> {
-  const res = await fetch('/examples/Tracker.skin.json');
+  const res = await fetch('/examples/Racker.skin.json');
   if (!res.ok) throw new Error('example: HTTP ' + res.status);
-  return { skin: await res.json(), source: { kind: 'example', name: 'Tracker.skin.json' } };
+  return { skin: await res.json(), source: { kind: 'example', name: 'Racker.skin.json' } };
 }
 
 export const canUseFolders = () => 'showDirectoryPicker' in window;
@@ -155,5 +155,6 @@ export async function save(skin: Skin, source: Source): Promise<Source> {
   const out = await file.createWritable();
   await out.write(serialize(skin));
   await out.close();
-  return source.file ? source : { kind: 'folder', name: file.name, file };
+  // A saved example stays an example: a file handle can't reach its folder, so its artwork still comes from /examples/.
+  return source.file ? source : { ...source, name: file.name, file };
 }

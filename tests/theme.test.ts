@@ -5,7 +5,7 @@ import type { Skin } from '../src/core/types.ts';
 import { check } from '../src/core/check.ts';
 import { colorUses, renameColor, renameFont, fontUses } from '../src/editor/ops.ts';
 
-const tracker = (): Skin => JSON.parse(fs.readFileSync(new URL('../examples/Tracker.skin.json', import.meta.url), 'utf8'));
+const tracker = (): Skin => JSON.parse(fs.readFileSync(new URL('./fixtures/Tracker.skin.json', import.meta.url), 'utf8'));
 
 test('renaming a colour updates labels and lights and keeps key order', () => {
   const s = tracker();
