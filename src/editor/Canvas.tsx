@@ -11,11 +11,12 @@ import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
 import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
+import { SCREW_MM, keepClearOf, screwHoles } from './panel.ts';
 import { distances, guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
 import type { Label } from '../core/types.ts';
 
 /** controls: false draws the controls as outlines, so the artwork under them shows. */
-export interface Show { grid: boolean; labels: boolean; artwork: boolean; controls: boolean; smart: boolean; rulers: boolean }
+export interface Show { grid: boolean; labels: boolean; artwork: boolean; controls: boolean; smart: boolean; rulers: boolean; hp: boolean }
 /** Ruler thickness, in screen pixels. */
 const RULER = 20;
 /** Smart guides reach this far, in screen pixels. */
@@ -389,6 +390,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
           <rect width={W} height={PANEL_H} fill="#1d222c" pointerEvents="none" />
           {art && <image href={art} width={W} height={PANEL_H} preserveAspectRatio="none" pointerEvents="none" opacity={artOpacity} />}
           {show.grid && <GridLines w={W} h={PANEL_H} grid={grid} scale={view.s} />}
+          {show.hp && <HpOverlay hp={skin.module.hp} clear={keepClearOf(skin)} scale={view.s} />}
           <rect width={W} height={PANEL_H} fill="none" stroke="#5b6475" strokeWidth={1 / view.s} pointerEvents="none" />
           {skin.widgets.map((w, i) => (
             <WidgetView key={i} w={w} skin={skin} assets={assets} selected={isSel('widget', i)} isKey={isKey('widget', i)} linked={linked.has(i)} onDown={startItem('widget', i)} px={1 / view.s} outline={!show.controls} />
@@ -555,6 +557,28 @@ function GridLines({ w, h, grid, scale }: { w: number; h: number; grid: number; 
     <g pointerEvents="none">
       {px >= MINOR_PX && <path d={lines(grid, k)} stroke="#80808059" {...common} />}
       <path d={lines(grid * k, 0)} stroke="#808080b3" {...common} />
+    </g>
+  );
+}
+
+// The panel's fixed furniture: a line at every HP (numbered above the panel), the strips kept clear at the top and
+// bottom and the screws' places. Under the controls, so anything sitting in a keep-out zone shows on top of it.
+function HpOverlay({ hp, clear, scale }: { hp: number; clear: number; scale: number }) {
+  const w = hp * HP_MM, px = 1 / scale;
+  const every = [1, 2, 4, 8, 16].find(k => k * HP_MM * scale >= 16) ?? 32;
+  let d = '';
+  for (let i = 1; i < hp; i++) d += `M${round3(i * HP_MM)} 0V${PANEL_H}`;
+  return (
+    <g className="hp" pointerEvents="none">
+      {clear > 0 && <>
+        {[0, PANEL_H - clear].map(y => <rect key={y} className="keepout" x={0} y={y} width={w} height={clear} />)}
+        <path className="keepout-edge" d={`M0 ${clear}H${w}M0 ${PANEL_H - clear}H${w}`} />
+      </>}
+      {screwHoles(hp).map((s, k) => <circle key={k} className="screw" cx={s.x} cy={s.y} r={SCREW_MM / 2} />)}
+      <path className="hp-line" d={d} />
+      {Array.from({ length: hp }, (_, i) => i + 1).filter(n => n === 1 || n % every === 0).map(n => (
+        <text key={n} className="hp-num" x={(n - 0.5) * HP_MM} y={-4 * px} fontSize={9 * px} textAnchor="middle">{n}</text>
+      ))}
     </g>
   );
 }
