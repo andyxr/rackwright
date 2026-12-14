@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { smartSnap, hintsAt, guidesOf, placeGuide, type Box } from '../src/editor/guides.ts';
+import { smartSnap, hintsAt, guidesOf, placeGuide, distances, type Box } from '../src/editor/guides.ts';
 
 const panel = { w: 100, h: 128.5 };
 const sq = (cx: number, cy: number, r = 4): Box => ({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r });
@@ -80,4 +80,19 @@ test('placeGuide adds, moves and removes, sorted without repeats', () => {
   assert.deepEqual(placeGuide([10, 30], 0, 40), [30, 40]);
   assert.deepEqual(placeGuide([10, 30], 1, null), [10]);
   assert.deepEqual(placeGuide([10, 30], 0, 30), [30]);
+});
+
+test('distances: to the nearest neighbour on each side, else to the panel\'s edge', () => {
+  // A neighbour to the left (same row) and one below (same column); nothing to the right or above.
+  const d = distances(sq(30, 40), [sq(10, 41), sq(2, 40), sq(30, 70, 2), sq(80, 100)], panel);
+  assert.deepEqual(d, [
+    { axis: 'x', from: 14, to: 26, cross: 40.5, centres: 20 },
+    { axis: 'x', from: 34, to: 100, cross: 40 },
+    { axis: 'y', from: 0, to: 36, cross: 30 },
+    { axis: 'y', from: 44, to: 68, cross: 30, centres: 30 },
+  ]);
+});
+
+test('distances: nothing to measure to an edge the box sits on or past', () => {
+  assert.deepEqual(distances({ x0: 0, y0: 0, x1: 100, y1: 10 }, [], panel), [{ axis: 'y', from: 10, to: 128.5, cross: 50 }]);
 });

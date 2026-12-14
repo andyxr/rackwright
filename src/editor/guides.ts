@@ -118,3 +118,28 @@ export function smartSnap(box0: Box, raw: { dx: number; dy: number }, grid: { dx
   const dx = sx === null ? grid.dx : round3(raw.dx + sx), dy = sy === null ? grid.dy : round3(raw.dy + sy);
   return { dx, dy, ...hintsAt(shift(box0, dx, dy), others, panel, guides) };
 }
+
+/** A measured stretch: from..to along the axis at `cross`, to a neighbour (centres: their centre-to-centre distance) or to the panel's edge. */
+export interface Distance { axis: Axis; from: number; to: number; cross: number; centres?: number }
+
+/**
+ * The gaps around a box: on each of its four sides, to the nearest item in its row or column, or to the panel's edge
+ * when nothing is in the way.
+ */
+export function distances(box: Box, others: Box[], panel: Panel): Distance[] {
+  const out: Distance[] = [];
+  for (const axis of ['x', 'y'] as const) {
+    const m = span(box, axis), mc = (m.lo + m.hi) / 2, len = axis === 'x' ? panel.w : panel.h;
+    const row = others.map(o => span(o, axis)).filter(o => o.phi > m.plo + EPS && o.plo < m.phi - EPS);
+    const before = row.filter(o => o.hi <= m.lo + EPS).sort((a, b) => b.hi - a.hi)[0];
+    const after = row.filter(o => o.lo >= m.hi - EPS).sort((a, b) => a.lo - b.lo)[0];
+    // Drawn through the middle of what the two share across the axis, so the line touches both.
+    const to = (o: Span, from: number, end: number) => out.push({
+      axis, from: round3(from), to: round3(end), cross: round3((Math.max(m.plo, o.plo) + Math.min(m.phi, o.phi)) / 2), centres: round3(Math.abs((o.lo + o.hi) / 2 - mc)),
+    });
+    const edge = (from: number, end: number) => { if (end - from > EPS) out.push({ axis, from: round3(from), to: round3(end), cross: round3((m.plo + m.phi) / 2) }); };
+    if (before) to(before, before.hi, m.lo); else edge(0, m.lo);
+    if (after) to(after, m.hi, after.lo); else edge(m.hi, len);
+  }
+  return out;
+}

@@ -11,7 +11,7 @@ import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
 import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
-import { guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
+import { distances, guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
 import type { Label } from '../core/types.ts';
 
 export interface Show { grid: boolean; labels: boolean; artwork: boolean; smart: boolean; rulers: boolean }
@@ -62,6 +62,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
   const [size, setSize] = useState({ w: 0, h: 0 });
   const markX = useRef<SVGLineElement>(null), markY = useRef<SVGLineElement>(null);
   const guides = guidesOf(skin);
+  const [alt, setAlt] = useState(false);
   const R = show.rulers ? RULER : 0;
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
@@ -111,6 +112,30 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, []);
 
+  // Alt held: the distances around the selection.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return;
+      // Windows gives a lone Alt to the browser's menu, which would swallow the key-up.
+      if (!(e.target as HTMLElement).closest('input, textarea, select')) e.preventDefault();
+      setAlt(e.type === 'keydown');
+    };
+    const off = () => setAlt(false);
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    window.addEventListener('blur', off);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', off); };
+  }, []);
+  // What a set of items is measured and snapped by, and against: its controls (labels only when it has no control),
+  // and everything of that sort outside `except`.
+  const snapSets = (items: CanvasSel[], except: CanvasSel[] = items) => {
+    const moving = items.some(s => s.kind === 'widget') ? items.filter(s => s.kind === 'widget') : items;
+    const stays = (k: CanvasSel['kind'], n: number) => !except.some(it => it.kind === k && it.i === n);
+    const still: CanvasSel[] = skin.widgets.flatMap((_, n) => (stays('widget', n) ? [{ kind: 'widget' as const, i: n }] : []));
+    if (moving[0]?.kind === 'label' && show.labels) (skin.labels ?? []).forEach((_, n) => { if (stays('label', n)) still.push({ kind: 'label', i: n }); });
+    return { box: bounds(skin, moving, lib, measureLabel), others: still.map(s => itemBox(skin, s, lib, measureLabel)) };
+  };
+
   const toMm = (e: { clientX: number; clientY: number }) => {
     const r = wrap.current!.getBoundingClientRect();
     return { x: (e.clientX - r.left - view.tx) / view.s, y: (e.clientY - r.top - view.ty) / view.s };
@@ -156,16 +181,11 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
       const t = labelTarget(l);
       if (t && keys.has(t) && !next.some(s => s.kind === 'label' && s.i === li)) items.push({ kind: 'label', i: li, x: l.x, y: l.y });
     });
-    // Smart guides: the moving controls (labels only when no control moves) against everything of that sort staying put.
-    const moving = next.some(s => s.kind === 'widget') ? next.filter(s => s.kind === 'widget') : next;
-    const stays = (k: CanvasSel['kind'], n: number) => !items.some(it => it.kind === k && it.i === n);
-    const still: CanvasSel[] = skin.widgets.flatMap((_, n) => (stays('widget', n) ? [{ kind: 'widget' as const, i: n }] : []));
-    if (moving[0]?.kind === 'label' && show.labels) (skin.labels ?? []).forEach((_, n) => { if (stays('label', n)) still.push({ kind: 'label', i: n }); });
     const p = toMm(e);
     const anchor = kind === 'widget' ? skin.widgets[i] : skin.labels![i];
     // A click (no drag) on an already selected item makes it the first selected, the one others align to.
     drag.current = { mode: 'move', sx: p.x, sy: p.y, ax: anchor.x, ay: anchor.y, items, moved: false, hit: wasSel && cur.length > 1 ? hit : undefined,
-      box: bounds(skin, moving, lib, measureLabel), others: still.map(s => itemBox(skin, s, lib, measureLabel)) };
+      ...snapSets(next, items) };
     wrap.current!.setPointerCapture(e.pointerId);
     dispatch({ type: 'checkpoint' });
   };
@@ -390,6 +410,14 @@ export function Canvas({ skin, sel, dispatch, assets, show, fitKey, ghosts = [],
             });
           })()}
           {hints && <SmartHints hints={hints} px={1 / view.s} />}
+          {alt && onCanvas(sel).length > 0 && (() => {
+            const { box, others } = snapSets(onCanvas(sel));
+            return box && (
+              <g className="dist" pointerEvents="none">
+                {distances(box, others, { w: W, h: PANEL_H }).map((d, k) => <GapMark key={k} g={d} px={1 / view.s} sub={d.centres === undefined ? undefined : 'c-c ' + mm(d.centres)} />)}
+              </g>
+            );
+          })()}
           {ghosts.length > 0 && <Ghosts skin={skin} sel={onCanvas(sel)} ghosts={ghosts} assets={assets} px={1 / view.s} />}
         </g>
         {show.rulers && (() => {
@@ -475,26 +503,30 @@ const mm = (v: number) => String(Math.round(v * 100) / 100);
 
 // Smart guides for the move in progress: lines through what lines up, and each equal gap with its size in mm.
 function SmartHints({ hints, px }: { hints: Hints; px: number }) {
-  const tick = 4 * px;
   return (
     <g className="smart" pointerEvents="none">
       {hints.lines.map((l, k) => (l.axis === 'x'
         ? <line key={'l' + k} x1={l.at} x2={l.at} y1={l.from} y2={l.to} />
         : <line key={'l' + k} y1={l.at} y2={l.at} x1={l.from} x2={l.to} />))}
-      {hints.gaps.map((g, k) => {
-        const mid = (g.from + g.to) / 2, text = mm(g.to - g.from);
-        return g.axis === 'x' ? (
-          <g key={'g' + k}>
-            <path d={`M${g.from} ${g.cross}H${g.to}M${g.from} ${g.cross - tick}v${2 * tick}M${g.to} ${g.cross - tick}v${2 * tick}`} />
-            <text x={mid} y={g.cross - 6 * px} fontSize={11 * px} textAnchor="middle">{text}</text>
-          </g>
-        ) : (
-          <g key={'g' + k}>
-            <path d={`M${g.cross} ${g.from}V${g.to}M${g.cross - tick} ${g.from}h${2 * tick}M${g.cross - tick} ${g.to}h${2 * tick}`} />
-            <text x={g.cross + 6 * px} y={mid} fontSize={11 * px} dominantBaseline="central">{text}</text>
-          </g>
-        );
-      })}
+      {hints.gaps.map((g, k) => <GapMark key={'g' + k} g={g} px={px} />)}
+    </g>
+  );
+}
+
+// A measured stretch: a line with end ticks and its length in mm (sub: a second, smaller figure).
+function GapMark({ g, px, sub }: { g: { axis: Axis; from: number; to: number; cross: number }; px: number; sub?: string }) {
+  const tick = 4 * px, mid = (g.from + g.to) / 2, text = mm(g.to - g.from);
+  return g.axis === 'x' ? (
+    <g>
+      <path d={`M${g.from} ${g.cross}H${g.to}M${g.from} ${g.cross - tick}v${2 * tick}M${g.to} ${g.cross - tick}v${2 * tick}`} />
+      <text x={mid} y={g.cross - 6 * px} fontSize={11 * px} textAnchor="middle">{text}</text>
+      {sub && <text className="sub" x={mid} y={g.cross + 13 * px} fontSize={9 * px} textAnchor="middle">{sub}</text>}
+    </g>
+  ) : (
+    <g>
+      <path d={`M${g.cross} ${g.from}V${g.to}M${g.cross - tick} ${g.from}h${2 * tick}M${g.cross - tick} ${g.to}h${2 * tick}`} />
+      <text x={g.cross + 6 * px} y={mid} fontSize={11 * px} dominantBaseline="central">{text}</text>
+      {sub && <text className="sub" x={g.cross + 6 * px} y={mid + 11 * px} fontSize={9 * px} dominantBaseline="central">{sub}</text>}
     </g>
   );
 }
