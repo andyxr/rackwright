@@ -13,6 +13,7 @@ import { RACK_COLORS, resolveColor } from './colors.ts';
 import type { FontStatus } from './fonts.ts';
 import { measureLabel } from './measure.ts';
 import { guidesOf, placeGuide } from './guides.ts';
+import { keepClearOf } from './panel.ts';
 import {
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Group as GroupIcon, Ungroup as UngroupIcon, type LucideIcon,
@@ -122,6 +123,8 @@ function ModulePanel({ skin, edit }: { skin: Skin; edit: (fn: (d: Skin) => void)
         <label className="field"><span>Snap</span>
           <input type="checkbox" checked={skin.editor?.snap ?? true} onChange={e => edit(d => { d.editor = { ...d.editor, snap: e.target.checked }; })} />
         </label>
+        <Field label="Keep clear (mm)" type="number" step={0.01} value={keepClearOf(skin)}
+          onCommit={v => edit(d => { d.editor = { ...d.editor, keepClear: Math.min(60, Math.max(0, round3(Number(v) || 0))) }; })} />
         {(['x', 'y'] as const).map(axis => (
           <Field key={axis} label={'Guides ' + axis.toUpperCase()} value={guidesOf(skin)[axis].join(', ')}
             onCommit={v => edit(d => {

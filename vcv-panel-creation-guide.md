@@ -20,8 +20,8 @@ Rack draws SVGs with nanosvg and nanovg, which only handle part of SVG:
 
 ## Layout conventions
 
-- **Screw holes:** the module template places screws at x = 1 HP (15 px) from each side edge, at the top and bottom. Panels wider than about 4 HP use four screws.
-- **Rail margins:** keep controls about 10 mm away from the top and bottom edges. On hardware that area sits behind the rails and screws, and Rack modules follow the same convention.
+- **Screw holes:** the module template places screws at x = 1 HP (15 px) from each side edge, at the top and bottom. Panels of 6 HP and wider use four screws; narrower ones use two, top left and bottom right.
+- **Screw rows:** keep the top and bottom 5.08 mm (one HP, 15 px) clear: that's the row the screws sit in. Rack has no rails in front of the panel, so nothing more is needed; panels that imitate hardware often keep about 10 mm clear, the strip that sits behind the rails on a real case.
 - **Spacing:** a common minimum is about 7.5 mm between jack centers, and a little more between knobs, to leave room for cables and clicking.
 
 ## The `components` layer (helper.py workflow)

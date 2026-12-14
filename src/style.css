@@ -153,6 +153,11 @@ ul.summary li.warn { color: var(--warn); }
 /* Controls as outlines: a transparent fill keeps the whole footprint clickable. Difference blending reads on light and dark artwork. */
 .canvas .outline { fill: transparent; stroke: #fff; mix-blend-mode: difference; }
 .toolbar input[type=range] { width: 64px; vertical-align: middle; }
+.canvas .hp .hp-line { fill: none; stroke: #ffc233; stroke-opacity: .75; stroke-width: 1; vector-effect: non-scaling-stroke; shape-rendering: crispEdges; }
+.canvas .hp .hp-num { fill: var(--dim); font-family: var(--font-mono); user-select: none; }
+.canvas .hp .keepout { fill: #ff4d4d; fill-opacity: .16; }
+.canvas .hp .keepout-edge { fill: none; stroke: #ff4d4d; stroke-width: 1; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+.canvas .hp .screw { fill: #ff4d4d; fill-opacity: .3; stroke: #ff4d4d; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .canvas .selbox { fill: none; stroke: var(--accent); }
 .canvas .selbox.key { stroke: var(--os8-key); }
 /* An interface entry picked in the Interface list: its widgets glow green. Drawn over the panel, so the same in both themes. */
