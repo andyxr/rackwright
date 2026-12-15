@@ -487,7 +487,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
     <li><i>1</i><span><strong>Open folder…</strong>: pick the plugin root. A dropdown beside the module name then lists every <code>*.skin.json</code>, with ↻ next to it to reload the artwork from disk.</span></li>
     <li><i>2</i><span><strong>artwork</strong> (with its opacity slider) <strong>/ controls / labels / grid / smart guides / rulers / HP</strong>: what the canvas shows and snaps to, see <a href="#aids">Layout aids</a>. Keep the grid on while lining things up. To the left: <strong>Save</strong> (Ctrl+S) and <strong>Export SVG…</strong> (<a href="#export">above</a>); at the far right, the Light/Dark switch for the editor itself and <strong>About</strong>.</span></li>
     <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click, plus a <strong>Label</strong> tile for text and a <strong>Display</strong> tile for screens. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
-    <li><i>4</i><span><strong>Canvas</strong>: your SVG behind, controls on top. Drag to move with grid snap (Shift keeps to one axis), arrows nudge (shift for 10×), space+drag pans, wheel zooms, right-click opens a menu.</span></li>
+    <li><i>4</i><span><strong>Canvas</strong>: your SVG behind, controls on top. Drag to move with grid snap (Shift keeps to one axis), arrows nudge (shift for 10×), space+drag pans, wheel zooms, double-click <a href="#rename">renames</a>, right-click opens a menu.</span></li>
     <li><i>5</i><span><strong>Inspector X/Y</strong>: the numbers you copy into your SVG editor. Here: X&nbsp;15.24, Y&nbsp;115.57, the jack's centre.</span></li>
     <li><i>6</i><span><strong>Problems</strong>: validation runs live: overlapping controls, footprints past the panel's edge, unplaced interface entries. Click a problem to select the widget it's about. The triangle on the summary line folds the list away.</span></li>
     <li><i>7</i><span><strong>Rulers</strong>: mm from the panel's top left, the same numbers as the inspector and your SVG editor. Drag out of one for a guide.</span></li>
@@ -509,6 +509,20 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
     <div class="glass"><strong>Duplicate and array</strong><br><span class="muted">Ctrl+D copies the selection to the right; Array makes a grid of copies with a live preview. With <em>Each copy is a new entry</em> on (the default), KNOB_1's copies become KNOB_2, KNOB_3, each with its own name and settings. Turn it off for one control repeated per lane: the copies become slots of one array. Ctrl+C / Ctrl+V copy and paste, within a skin or into another one (switch skins between the two), with entries, settings, colours and fonts kept.</span></div>
     <div class="glass"><strong>Labels</strong><br><span class="muted">Drag <strong>Label</strong> from the palette, or select a control and click <strong>Add label</strong> to put one above it, tied to it so they move together. Right-click a selection of controls and <strong>Add labels</strong> gives each of them one. New labels copy the style most of your labels use.</span></div>
     <div class="glass"><strong>Displays</strong><br><span class="muted">Drag <strong>Display</strong> in for a screen your module draws in code: a 30&nbsp;×&nbsp;15&nbsp;mm box with an id (<code>DISPLAY_1</code>) and a class (<code>Display1Widget</code>). Rename the class to the widget you'll write, resize it with its handles, and tick <em>Interactive</em> if it takes clicks. Displays aren't in the enums.</span></div>
+  </div>
+
+  <h3 id="rename">Renaming on the canvas</h3>
+  <div class="side">
+    <div>
+      <p>Double-click a label to change its text, or a control or display to change its id. <kbd>Enter</kbd> or a click elsewhere saves, <kbd>Esc</kbd> cancels.</p>
+      <ul>
+        <li><strong>Labels</strong> open in their own font and size, so you can see how the new text fits.</li>
+        <li><strong>Controls</strong> show the enum name you'll use in C++ under the box. Ids are letters, digits and underscores, and lower case is turned into upper case. Tied labels and groups follow the new id. Renaming one slot of an array renames the whole array.</li>
+        <li><strong>Published ids</strong> are locked, and the box says which version they shipped in.</li>
+      </ul>
+      <p>An id belongs to one list: renaming the FREQ knob leaves the FREQ input, or a light with the same id, as it is. It doesn't change the name Rack shows in the tooltip either. That's <strong>Name</strong> in the inspector. If you click away from an id that can't be used, the old one stays.</p>
+    </div>
+    <figure style="margin:0"><div class="shot"><img src="img/rename.png" alt="The FREQ knob with a text box over it reading CUTOFF, and under the box the enum name, CUTOFF_PARAM"></div><figcaption>Renaming the FREQ knob. Under the box is its new enum name.</figcaption></figure>
   </div>
 
   <h3 id="swap">Changing a control's class</h3>
