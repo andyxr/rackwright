@@ -230,6 +230,10 @@ button.primary:active:not(:disabled) { background: var(--os8-primary-down); }
 .export > footer { border-top: 1px solid var(--os8-shade); box-shadow: inset 0 1px 0 var(--os8-light); }
 .export .grow { flex: 1; }
 .export-body { padding: 4px 14px 10px; display: grid; gap: 6px; }
+.about { text-align: center; }
+.about p { margin: 4px 0; }
+/* The logo's yellow box is 1254 x 712 at y 270 of a square, otherwise empty canvas: show only the box. */
+.about img { display: block; width: 300px; max-width: 100%; aspect-ratio: 1254 / 712; object-fit: cover; object-position: 0 calc(100% * 270 / 542); margin: 10px auto 6px; }
 .export-opt { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
 .export-opt small { display: block; color: var(--dim); font-size: 11px; }
 .builder-body { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
