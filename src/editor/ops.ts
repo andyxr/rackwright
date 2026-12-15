@@ -1,7 +1,7 @@
 // Edits that touch more than one part of the skin. All mutate a draft (see store.ts).
-import type { Kind, Skin, Widget, Group, Label } from '../core/types.ts';
+import type { Kind, Skin, Widget, Group, Label, ParamConfig } from '../core/types.ts';
 import { entryName, KINDS, footprint } from '../core/check.ts';
-import { lightSize } from '../core/components.ts';
+import { COMPONENTS, componentDef, lightSize } from '../core/components.ts';
 import type { ComponentDef } from '../core/components.ts';
 import type { CanvasSel } from './store.ts';
 import type { Library } from '../core/library.ts';
@@ -26,6 +26,14 @@ export function labelTarget(l: Label): string | null {
   return m ? m[1] + ':' + m[2] + '[' + (m[3] ?? 0) + ']' : null;
 }
 
+/** What a new param on this control configures. */
+function startConfig(def: ComponentDef): ParamConfig {
+  return def.config === 'button' ? { type: 'button' } :
+    def.config === 'latch' ? { type: 'switch', min: 0, max: 1, default: 0, labels: ['Off', 'On'] } :
+    def.config === 'switch' ? { type: 'switch', min: 0, max: (def.positions ?? 2) - 1, default: 0 } :
+    { type: 'param', min: 0, max: 1, default: 0.5 };
+}
+
 // Appends a new interface group (never reorders: see SPEC "Interface") and places one widget for it.
 /** libRef: the component library path relative to the skin, recorded when a custom component is first used. */
 export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: number, libRef?: string): number {
@@ -33,13 +41,7 @@ export function addWidget(d: Skin, def: ComponentDef, kind: Kind, x: number, y: 
   const base = kind === 'param' ? (def.config === 'param' ? 'KNOB' : def.config === 'switch' ? 'SWITCH' : 'BUTTON') : BASE[kind];
   const id = uniqueId(d, base);
   const group: Group = { id, name: id.charAt(0) + id.slice(1).toLowerCase().replace(/_/g, ' ') };
-  if (kind === 'param') {
-    group.config =
-      def.config === 'button' ? { type: 'button' } :
-      def.config === 'latch' ? { type: 'switch', min: 0, max: 1, default: 0, labels: ['Off', 'On'] } :
-      def.config === 'switch' ? { type: 'switch', min: 0, max: (def.positions ?? 2) - 1, default: 0 } :
-      { type: 'param', min: 0, max: 1, default: 0.5 };
-  }
+  if (kind === 'param') group.config = startConfig(def);
   d.interface[KINDS[kind]].push(group);
   const w: Widget = { type: kind, widget: def.cls, id, x, y };
   if (def.lit) {
@@ -268,6 +270,84 @@ export function defaultClass(t: Kind, g: Group): string {
   if (t === 'input' || t === 'output') return 'PJ301MPort';
   if (t === 'light') return 'MediumLight';
   return g.config?.type === 'button' ? 'VCVButton' : g.config?.type === 'switch' ? 'CKSS' : 'RoundBlackKnob';
+}
+
+// ---- Swapping a control's class in place.
+
+/** The classes every one of these widgets could become: the plugin's own first, then Rack's. Displays have none. */
+export function swapChoices(lib: Library | null | undefined, ws: Widget[]): ComponentDef[] {
+  if (!ws.length) return [];
+  const own = Object.keys(lib?.components ?? {}).map(cls => componentDef(lib, cls)!).filter(c => c.custom);
+  return [...own, ...COMPONENTS].filter(c => ws.every(w => w.type !== 'display' && c.kinds.includes(w.type)));
+}
+
+/** Settings that work on the new control, keeping as much of c as it can use. A knob takes any range or named steps. */
+function fitConfig(c: ParamConfig | undefined, def: ComponentDef): ParamConfig | undefined {
+  if (def.config === 'param') return c?.type === 'button' ? startConfig(def) : c;
+  if (def.config === 'button') return c?.type === 'button' ? c : startConfig(def);
+  if (c?.type !== 'switch') return startConfig(def);
+  const min = c.min ?? 0, max = min + (def.config === 'latch' ? 2 : def.positions ?? 2) - 1;
+  if ((c.max ?? 1) === max) return c;
+  const out: ParamConfig = { ...c, min, max, default: Math.min(max, Math.max(min, c.default ?? min)) };
+  if (c.labels) out.labels = c.labels.slice(0, max - min + 1);
+  return out;
+}
+
+/** A light entry for a param that just became a lit button: the one with its id if that slot is free, else a new one. */
+function lightFor(d: Skin, w: Widget): NonNullable<Widget['light']> {
+  const k = w.index ?? 0, lights = d.interface.lights;
+  const same = lights.find(g => g.id === w.id);
+  if (same && placements(d, 'light', w.id, same.count ?? 1)[k] === -1) return { id: w.id, color: 'white' };
+  const p = d.interface.params.find(g => g.id === w.id);
+  if (same || !p) {
+    const id = same ? uniqueIn(d, 'light', w.id) : w.id;
+    lights.push({ id, name: (p ? entryName(p, k) : humanize(w.id)) + ' light' });
+    return { id, ...(k ? { index: 0 } : {}), color: 'white' };
+  }
+  const g: Group = { id: w.id };
+  if ((p.count ?? 1) > 1) g.count = p.count;
+  if (p.names) g.names = p.names.map(n => n + ' light'); else g.name = (p.name ?? humanize(p.id)) + ' light';
+  lights.push(g);
+  return { id: w.id, color: 'white' };
+}
+
+/**
+ * Gives widgets another class where they stand: ids, positions, names, tied labels and groups stay. A param's settings
+ * change only when the new control can't use them, and never while another control on the panel shares them. A lit
+ * button gets a light; losing one leaves its interface entry, like deleting a widget does.
+ * Returns what else changed, for the status line.
+ */
+export function swapClass(d: Skin, at: number[], def: ComponentDef, lib?: Library | null, libRef?: string): string[] {
+  const notes = new Set<string>(), refit = new Set<string>();
+  for (const i of at) {
+    const w = d.widgets[i];
+    if (w.type === 'display' || w.widget === def.cls || !def.kinds.includes(w.type)) continue;
+    const old = componentDef(lib, w.widget);
+    w.widget = def.cls;
+    if (def.custom && libRef && !d.componentLibrary) d.componentLibrary = libRef;
+    if (w.type === 'light') delete w.size; // it would override the class's own size
+    if (w.type !== 'param') continue;
+    if (old?.config !== def.config || old?.positions !== def.positions) refit.add(w.id);
+    if (def.lit && !w.light) {
+      w.light = lightFor(d, w);
+      notes.add('light ' + w.light.id + ' added');
+    } else if (!def.lit && w.light) {
+      notes.add('light ' + w.light.id + ' is off the panel');
+      delete w.light;
+    }
+  }
+  for (const id of refit) {
+    const g = d.interface.params.find(g => g.id === id);
+    const config = g && fitConfig(g.config, def);
+    if (!g || !config || config === g.config) continue;
+    if (d.widgets.some(w => w.type === 'param' && w.id === id && w.widget !== def.cls)) {
+      notes.add(id + ' keeps its settings: other controls share them');
+      continue;
+    }
+    g.config = config;
+    notes.add(id + ' settings changed to suit');
+  }
+  return [...notes];
 }
 
 /** Puts one interface element on the panel; returns the new widget's index. */

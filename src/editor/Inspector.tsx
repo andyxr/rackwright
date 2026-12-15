@@ -2,7 +2,7 @@
 import { useContext, useState, useEffect, useRef, type Dispatch, type ReactNode } from 'react';
 import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
 import { entryName, KINDS, footprint } from '../core/check.ts';
-import { BY_CLASS, COMPONENTS } from '../core/components.ts';
+import { BY_CLASS, COMPONENTS, componentDef } from '../core/components.ts';
 import { kindsOf, type Library } from '../core/library.ts';
 import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
@@ -23,7 +23,7 @@ import {
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
   addLabel, deleteGroup, alignUnits, distributeUnits, groupIndexOf, groupSelection, ungroupSelection, units, rekeyWidget, widgetKey,
   type Edge, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
-  renameGroup, setCount, setNaming,
+  renameGroup, setCount, setNaming, swapClass,
 } from './ops.ts';
 
 type D = Dispatch<Action>;
@@ -86,9 +86,9 @@ export interface ThemeEnv {
   pluginRoot: string | null; pickPluginRoot: (() => void) | null;
 }
 
-export function Inspector({ skin, sel, dispatch, onPreview, theme, library, alignToFirst, setAlignToFirst }: {
+export function Inspector({ skin, sel, dispatch, onPreview, theme, library, alignToFirst, setAlignToFirst, onSwap }: {
   skin: Skin; sel: SelItem[]; dispatch: D; onPreview: (o: Offset[]) => void; theme: ThemeEnv; library: LibraryEnv;
-  alignToFirst: boolean; setAlignToFirst: (v: boolean) => void;
+  alignToFirst: boolean; setAlignToFirst: (v: boolean) => void; onSwap: () => void;
 }) {
   const edit = (fn: (d: Skin) => void) => dispatch({ type: 'edit', fn });
   const g = sel.length === 1 && sel[0].kind === 'group' ? sel[0] : null;
@@ -99,7 +99,7 @@ export function Inspector({ skin, sel, dispatch, onPreview, theme, library, alig
       {sel.length === 0 && <ThemeSection skin={skin} edit={edit} env={theme} />}
       {sel.length === 0 && <CustomSection skin={skin} env={library} />}
       {g && <GroupEditor key={g.t + g.i} skin={skin} t={g.t} i={g.i} dispatch={dispatch} />}
-      {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} dispatch={dispatch} />}
+      {sel.length === 1 && sel[0].kind === 'widget' && <WidgetPanel skin={skin} i={sel[0].i} w={skin.widgets[sel[0].i]} edit={edit} dispatch={dispatch} onSwap={onSwap} />}
       {sel.length === 1 && sel[0].kind === 'label' && <LabelPanel key={sel[0].i} skin={skin} i={sel[0].i} l={skin.labels![sel[0].i]} edit={edit} />}
       {canvas.length > 0 && <ArrangePanel skin={skin} sel={canvas} edit={edit} toFirst={alignToFirst} setToFirst={setAlignToFirst} />}
       {canvas.length > 0 && <ArraySection key={canvas.map(s => s.kind[0] + s.i).join()} skin={skin} sel={canvas} dispatch={dispatch} onPreview={onPreview} />}
@@ -146,12 +146,18 @@ function ModulePanel({ skin, edit }: { skin: Skin; edit: (fn: (d: Skin) => void)
   );
 }
 
-function WidgetPanel({ skin, i, w, edit, dispatch }: { skin: Skin; i: number; w: Widget; edit: (fn: (d: Skin) => void) => void; dispatch: D }) {
+function WidgetPanel({ skin, i, w, edit, dispatch, onSwap }: { skin: Skin; i: number; w: Widget; edit: (fn: (d: Skin) => void) => void; dispatch: D; onSwap: () => void }) {
   // The group editor speaks Actions; inside the widget panel only its edits matter (selection stays on the widget).
   const editDispatch = (a: Action) => { if (a.type === 'edit') edit(a.fn); };
   // id and index make the widget's key, which its group (if any) refers to.
   const set = (fn: (w: Widget) => void) => edit(d => { const k = widgetKey(d.widgets[i]); fn(d.widgets[i]); rekeyWidget(d, k, widgetKey(d.widgets[i])); });
-  const { lib } = useContext(CustomCtx);
+  const { lib, ref } = useContext(CustomCtx);
+  // A class the editor knows is swapped in with its light and settings; any other name is just written down.
+  const setClass = (cls: string) => {
+    const def = isDisplay ? undefined : componentDef(lib, cls);
+    if (def?.kinds.includes(kind)) edit(d => { swapClass(d, [i], def, lib, ref); });
+    else set(w => { w.widget = cls; });
+  };
   const isDisplay = w.type === 'display';
   const kind = w.type as Kind;
   const groups = isDisplay ? [] : skin.interface[KINDS[kind]];
@@ -163,7 +169,7 @@ function WidgetPanel({ skin, i, w, edit, dispatch }: { skin: Skin; i: number; w:
   return (
     <>
       <Section title={isDisplay ? 'Display' : w.type.charAt(0).toUpperCase() + w.type.slice(1)}>
-        <Field label="Class" value={w.widget} list="classes" onCommit={v => set(w => { w.widget = v; })} />
+        <Field label="Class" value={w.widget} list="classes" onCommit={v => setClass(v.trim())} />
         <datalist id="classes">{classes.map(c => <option key={c} value={c} />)}</datalist>
         {isDisplay
           ? <Field label="Id" value={w.id} onCommit={v => set(w => { w.id = v; })} />
@@ -190,6 +196,7 @@ function WidgetPanel({ skin, i, w, edit, dispatch }: { skin: Skin; i: number; w:
               focusLabelText.pending = true;
               dispatch({ type: 'edit', fn: d => { addLabel(d, w.x, w.y - r - 2.5, w.id, d.widgets[i]); }, sel: [{ kind: 'label', i: skin.labels?.length ?? 0 }] });
             }}>Add label</button>
+            <button title="Another component in its place: id, position and labels stay" onClick={onSwap}>Swap class…</button>
           </div>
         )}
       </Section>
