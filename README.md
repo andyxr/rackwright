@@ -60,7 +60,7 @@ npm run dev
 
 PowerShell keeps these set until you close the window.
 
-## The plugin's scripts
+## The plugin's scripts: not yet available!
 
 Rackwright can run three scripts from your plugin. **They don't come with Rackwright yet**: they currently live in the Ljómi Systems plugin. Without them you can still design panels and save skins, but you generate the C++ and check the artwork yourself.
 
