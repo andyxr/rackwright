@@ -1,7 +1,7 @@
 // Properties of the selection; module settings when nothing is selected.
 import { useContext, useState, useEffect, useRef, type Dispatch, type ReactNode } from 'react';
 import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
-import { KINDS, footprint } from '../core/check.ts';
+import { entryName, KINDS, footprint } from '../core/check.ts';
 import { BY_CLASS, COMPONENTS } from '../core/components.ts';
 import { kindsOf, type Library } from '../core/library.ts';
 import { Glyph } from './Glyph.tsx';
@@ -21,7 +21,7 @@ import {
 import {
   colorUses, fontUses, renameColor, renameFont, uniqueKey, componentUses,
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
-  addLabel, deleteGroup, entryName, alignUnits, distributeUnits, groupIndexOf, groupSelection, ungroupSelection, units, rekeyWidget, widgetKey,
+  addLabel, deleteGroup, alignUnits, distributeUnits, groupIndexOf, groupSelection, ungroupSelection, units, rekeyWidget, widgetKey,
   type Edge, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
   renameGroup, setCount, setNaming,
 } from './ops.ts';

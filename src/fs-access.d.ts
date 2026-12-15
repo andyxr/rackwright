@@ -1,5 +1,6 @@
-// File System Access API bits TypeScript's DOM lib doesn't declare yet.
+// Browser API bits TypeScript's DOM lib doesn't declare yet: File System Access, Document Picture-in-Picture.
 interface Window {
+  documentPictureInPicture?: { requestWindow(options?: { width?: number; height?: number }): Promise<Window> };
   showDirectoryPicker(options?: { id?: string; mode?: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
   showSaveFilePicker(options?: {
     suggestedName?: string;

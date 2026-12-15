@@ -13,13 +13,15 @@ export interface ComponentDef {
   config?: 'param' | 'switch' | 'button' | 'latch';
   custom?: boolean;          // layers are plugin-root paths, not Rack ComponentLibrary names
   positions?: number;        // switches: how many positions
+  angle?: number;            // knobs: sweep from 12 o'clock each way, degrees
 }
 
-const knob = (cls: string, layers = [cls + '_bg', cls]): ComponentDef => ({ cls, kinds: ['param'], group: 'Knobs', layers, config: 'param' });
+// Rack's knobs sweep 0.83 pi each way, Trimpot 0.75 pi.
+const knob = (cls: string, layers = [cls + '_bg', cls], angle = 149.4): ComponentDef => ({ cls, kinds: ['param'], group: 'Knobs', layers, config: 'param', angle });
 
 export const COMPONENTS: ComponentDef[] = [
   knob('RoundSmallBlackKnob'), knob('RoundBlackKnob'), knob('RoundLargeBlackKnob'), knob('RoundBigBlackKnob'),
-  knob('RoundHugeBlackKnob'), knob('Trimpot'),
+  knob('RoundHugeBlackKnob'), knob('Trimpot', undefined, 135),
   knob('Davies1900hBlackKnob', ['Davies1900hBlack_bg', 'Davies1900hBlack']),
   knob('Davies1900hWhiteKnob', ['Davies1900hWhite_bg', 'Davies1900hWhite']),
   knob('Davies1900hRedKnob', ['Davies1900hRed_bg', 'Davies1900hRed']),

@@ -30,6 +30,7 @@ import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
 import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
 import { RefreshCw } from 'lucide-react';
+import { Preview } from './editor/Preview.tsx';
 
 const validate = makeValidator(schema);
 const count = (n: number, what: string) => n + ' ' + what + (n === 1 ? '' : 's');
@@ -73,6 +74,19 @@ export function App() {
   const [builder, setBuilder] = useState<{ editing?: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [about, setAbout] = useState(false);
+  const [preview, setPreview] = useState<Window | null>(null);
+  // Opened right in the click, as browsers require; the Preview component fills it. Document Picture-in-Picture (Chrome,
+  // Edge) stays on top of the editor; elsewhere it's a plain pop-up.
+  const openPreview = async () => {
+    if (preview && !preview.closed) { preview.focus(); return; }
+    const pip = window.documentPictureInPicture;
+    const w = pip
+      ? await pip.requestWindow({ width: 560, height: 820 }).catch(() => null)
+      : window.open('', '_blank', 'popup,width=560,height=820');
+    if (!w) { setStatus('The preview window was blocked: allow pop-ups for this page'); return; }
+    w.addEventListener('pagehide', () => setPreview(p => (p === w ? null : p)));
+    setPreview(w);
+  };
   const [alignToFirst, setAlignToFirstState] = useState(alignToFirstPref.get);
   const setAlignToFirst = (v: boolean) => { alignToFirstPref.set(v); setAlignToFirstState(v); };
   const [uiTheme, setUiThemeState] = useState(themePref.get);
@@ -496,6 +510,7 @@ export function App() {
         <button onClick={loadExample}>Example</button>
         <button onClick={save} disabled={!skin} title="Save (Ctrl+S, Cmd+S on a Mac)">Save</button>
         <button onClick={() => setExporting(true)} disabled={!skin} title="Save a millimetre-accurate SVG of the layout, to line up your panel artwork">Export SVG…</button>
+        <button onClick={openPreview} disabled={!skin} title="Open the panel in its own window with working knobs, switches and buttons">Preview</button>
         <span className="sep" />
         <button onClick={() => dispatch({ type: 'undo' })} disabled={!state.past.length}>Undo</button>
         <button onClick={() => dispatch({ type: 'redo' })} disabled={!state.future.length}>Redo</button>
@@ -540,6 +555,7 @@ export function App() {
           <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst}
             theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }}
             library={{ lib, path: library?.path ?? null, canBuild, openBuilder: name => setBuilder({ editing: name }), remove: removeControl }} />
+          {preview && <Preview key={state.loadCount} win={preview} skin={skin} assets={assets} theme={uiTheme} />}
           {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={closeMenu} />}
           {exporting && <ExportDialog skin={skin} assets={assets} onClose={() => setExporting(false)} onDone={m => { setExporting(false); setStatus(m); }} />}
           {builder && library && (

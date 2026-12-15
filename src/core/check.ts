@@ -19,6 +19,11 @@ export function footprint(lib: Library | null | undefined, cls: string): number 
 
 export const KINDS: Record<Kind, ListKey> = { param: 'params', input: 'inputs', output: 'outputs', light: 'lights' };
 
+/** An entry's display name: its own from names, else name with {n} (from 1) or {i} (from 0) filled in. */
+export function entryName(g: Group, i: number): string {
+  return g.names?.[i] ?? (g.name ?? g.id).replace(/\{n\}/g, String(i + 1)).replace(/\{i\}/g, String(i));
+}
+
 export interface CheckResult { errors: string[]; warnings: string[] }
 
 /** lib: the component library spec.componentLibrary points at, when it could be loaded. */
