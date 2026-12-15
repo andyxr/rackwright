@@ -25,7 +25,9 @@ import { Problems, type ExtraProblem } from './editor/Problems.tsx';
 import * as tools from './editor/pluginTools.ts';
 import { AboutDialog } from './editor/AboutDialog.tsx';
 import { ExportDialog } from './editor/ExportDialog.tsx';
-import { groupSelection, removeSelected, round3, ungroupSelection } from './editor/ops.ts';
+import { SwapDialog } from './editor/SwapDialog.tsx';
+import type { ComponentDef } from './core/components.ts';
+import { groupSelection, removeSelected, round3, swapChoices, swapClass, ungroupSelection } from './editor/ops.ts';
 import * as io from './editor/io.ts';
 import { loadFonts, type FontStatus } from './editor/fonts.ts';
 import { CustomCtx, layerPaths, type LayerUrls } from './editor/custom.ts';
@@ -73,6 +75,7 @@ export function App() {
   const [home, setHome] = useState(false);          // the opened folder is the plugin root (has plugin.json)
   const [builder, setBuilder] = useState<{ editing?: string } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [swapping, setSwapping] = useState(false);
   const [about, setAbout] = useState(false);
   const [preview, setPreview] = useState<Window | null>(null);
   // Opened right in the click, as browsers require; the Preview component fills it. Document Picture-in-Picture (Chrome,
@@ -386,6 +389,16 @@ export function App() {
   };
   const group = (un: boolean) => dispatch({ type: 'edit', fn: d => (un ? ungroupSelection(d, cs) : groupSelection(d, cs)) });
   const remove = () => dispatch({ type: 'edit', fn: d => removeSelected(d, cs), sel: [] });
+  const controls = cs.filter(s => s.kind === 'widget').map(s => s.i);
+  const closeSwap = useCallback(() => setSwapping(false), []);
+  const swap = (def: ComponentDef) => {
+    setSwapping(false);
+    if (!skin) return;
+    const into = (d: typeof skin) => swapClass(d, controls, def, lib, custom.ref);
+    const notes = into(structuredClone(skin));
+    dispatch({ type: 'edit', fn: d => { into(d); } });
+    setStatus(['Swapped to ' + def.cls, ...notes].join('; '));
+  };
   const selectAll = () => skin && dispatch({ type: 'select', sel: skin.widgets.map((_, i) => ({ kind: 'widget' as const, i })) });
 
   // ---- The canvas's right-click menu.
@@ -438,6 +451,7 @@ export function App() {
       { label: 'Ungroup', keys: keys('G', true), disabled: !grouped, run: () => group(true) },
       'sep',
       { label: labelled.length > 1 ? 'Add labels (' + labelled.length + ')' : 'Add label', disabled: !labelled.length, run: addLabels },
+      { label: controls.length > 1 ? 'Swap class (' + controls.length + ')…' : 'Swap class…', disabled: !swapChoices(lib, controls.map(i => skin.widgets[i])).length, run: () => setSwapping(true) },
       { label: 'Show in Interface', disabled: entryAt < 0, run: () => one && dispatch({ type: 'select', sel: [{ kind: 'group', t: one.t, i: entryAt }] }) },
       'sep',
       { icons: [
@@ -455,13 +469,13 @@ export function App() {
       // Save works from inside a field too. Fields commit on blur, so blur first and save once that edit has landed.
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (builder || exporting || about || menu || e.repeat) return;
+        if (builder || exporting || swapping || about || menu || e.repeat) return;
         const field = t.closest<HTMLElement>('input, textarea');
         field?.blur();
         setTimeout(() => { void saveRef.current(); field?.focus(); });
         return;
       }
-      if (builder || exporting || about || menu || t.closest('input, textarea, select')) return;
+      if (builder || exporting || swapping || about || menu || t.closest('input, textarea, select')) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
       else if (mod && e.key.toLowerCase() === 'd' && skin && cs.length) { e.preventDefault(); duplicate(); }
@@ -482,7 +496,7 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, skin, builder, exporting, about, menu, lib, skinKey, custom]);
+  }, [sel, skin, builder, exporting, swapping, about, menu, lib, skinKey, custom]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
@@ -531,7 +545,7 @@ export function App() {
           <input type="checkbox" checked={show.rulers} onChange={() => toggle('rulers')} />rulers</label>
         <label className="check" title="A line at every HP, the screws' places, and the strips at the top and bottom to keep clear for them (their depth: Keep clear, in the inspector with nothing selected)">
           <input type="checkbox" checked={show.hp} onChange={() => toggle('hp')} />HP</label>
-        <span className="status">{status}</span>
+        <span className="status" title={status}>{status}</span>
         <select value={uiTheme} onChange={e => setUiTheme(e.target.value as UiTheme)} title="Editor theme (components and artwork keep their colours)">
           <option value="light">Light</option>
           <option value="dark">Dark</option>
@@ -552,11 +566,12 @@ export function App() {
             <Canvas skin={skin} sel={sel} dispatch={dispatch} assets={assets} show={show} artOpacity={artOpacity} fitKey={fitKey} ghosts={ghosts} keyFirst={alignToFirst} onMenu={setMenu} />
             <Problems result={result} extra={extraProblems} skin={skin} dispatch={dispatch} />
           </main>
-          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst}
+          <Inspector skin={skin} sel={sel} dispatch={dispatch} onPreview={setGhosts} alignToFirst={alignToFirst} setAlignToFirst={setAlignToFirst} onSwap={() => setSwapping(true)}
             theme={{ fontStatus, pluginRoot: pluginRoot?.name ?? null, pickPluginRoot: io.canUseFolders() ? pickPluginRoot : null }}
             library={{ lib, path: library?.path ?? null, canBuild, openBuilder: name => setBuilder({ editing: name }), remove: removeControl }} />
           {preview && <Preview key={state.loadCount} win={preview} skin={skin} assets={assets} theme={uiTheme} />}
           {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems()} onClose={closeMenu} />}
+          {swapping && <SwapDialog widgets={controls.map(i => skin.widgets[i])} onPick={swap} onClose={closeSwap} />}
           {exporting && <ExportDialog skin={skin} assets={assets} onClose={() => setExporting(false)} onDone={m => { setExporting(false); setStatus(m); }} />}
           {builder && library && (
             <Builder lib={library.data} editing={builder.editing} themeColors={skin.theme?.colors ?? {}} svgFiles={svgFiles}

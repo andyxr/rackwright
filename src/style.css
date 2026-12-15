@@ -253,6 +253,14 @@ button.primary:active:not(:disabled) { background: var(--os8-primary-down); }
 .check-row { margin: 8px 0; }
 .stock-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
 .stock-tiles .tile { cursor: pointer; }
+.swap { width: min(640px, 94vw); max-height: 90vh; display: flex; flex-direction: column; outline: none; }
+.swap .export-body { overflow-y: auto; }
+.swap h3 { font-size: 11px; margin: 6px 0 4px; }
+.swap button.tile { background: none; box-shadow: none; }
+.swap button.tile:hover { background: var(--os8-hover); }
+.swap button.tile.on { background: var(--os8-select); box-shadow: var(--os8-well); }
+.swap button.tile.on span { color: var(--os8-select-text); }
+.swap footer .hint { margin: 0; }
 .stock-img { position: relative; width: 48px; height: 48px; display: block; }
 .stock-img img { position: absolute; inset: 0; margin: auto; max-width: 48px; max-height: 48px; }
 .slot-list { display: grid; gap: 4px; justify-items: start; margin: 8px 0 12px; max-width: 520px; }
