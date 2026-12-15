@@ -274,3 +274,17 @@ button.chip { width: 16px; height: 16px; padding: 0; border-radius: 2px; box-sha
 .size-row { display: flex; gap: 8px; align-items: center; }
 .size-row input { width: 80px; }
 .plan ul { margin: 4px 0; padding-left: 18px; font-size: 12px; }
+
+/* Preview window: the panel scaled to fit above a debug readout. */
+.preview { height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--bg); user-select: none; }
+.preview > svg { width: 100%; height: 100%; padding: 12px; touch-action: none; }
+.debug { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: start; padding: 8px 12px; border-top: 1px solid var(--os8-frame); background: var(--panel); box-shadow: var(--os8-bevel); }
+.debug > .hint, .debug-now { margin: 0; grid-column: 1; }
+.debug > button { grid-column: 2; grid-row: 1; }
+.debug-now { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.debug code { font: 11px var(--font-mono); }
+.debug-now b { font: 12px var(--font-mono); }
+.debug ol { grid-column: 1 / -1; margin: 0; padding: 4px 6px; list-style: none; height: calc(6lh + 10px); overflow: hidden; background: var(--os8-field); border: 1px solid var(--os8-frame); box-shadow: var(--os8-well); font: 11px/1.45 var(--font-mono); }
+.debug li span { color: var(--dim); }
+.debug li:first-child { color: var(--text); }
+.debug li + li { color: var(--dim); }

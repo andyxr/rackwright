@@ -103,6 +103,21 @@
           "unit": "%",
           "displayMultiplier": 100
         }
+      },
+      {
+        "id": "MODE",
+        "name": "Filter mode",
+        "config": {
+          "type": "switch",
+          "min": 0,
+          "max": 2,
+          "default": 0,
+          "labels": [
+            "Low-pass",
+            "Band-pass",
+            "High-pass"
+          ]
+        }
       }
     ],
     "inputs": [
@@ -215,6 +230,13 @@
       "id": "OUT",
       "x": 106.68,
       "y": 115.57
+    },
+    {
+      "type": "param",
+      "widget": "RoundBlackKnob",
+      "id": "MODE",
+      "x": 60.96,
+      "y": 114.3
     }
   ],
   "labels": [
@@ -305,6 +327,38 @@
       "size": 3.048,
       "color": "@dim",
       "for": "output:OUT"
+    },
+    {
+      "text": "MODE",
+      "x": 40.64,
+      "y": 114.3,
+      "size": 3.048,
+      "color": "@dim",
+      "for": "param:MODE"
+    },
+    {
+      "text": "LP",
+      "x": 51.5,
+      "y": 119.2,
+      "size": 3.048,
+      "color": "@dim",
+      "for": "param:MODE"
+    },
+    {
+      "text": "BP",
+      "x": 60.96,
+      "y": 106.3,
+      "size": 3.048,
+      "color": "@dim",
+      "for": "param:MODE"
+    },
+    {
+      "text": "HP",
+      "x": 70.42,
+      "y": 119.2,
+      "size": 3.048,
+      "color": "@dim",
+      "for": "param:MODE"
     }
   ],
   "editor": {

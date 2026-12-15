@@ -1,6 +1,6 @@
 // Edits that touch more than one part of the skin. All mutate a draft (see store.ts).
 import type { Kind, Skin, Widget, Group, Label } from '../core/types.ts';
-import { KINDS, footprint } from '../core/check.ts';
+import { entryName, KINDS, footprint } from '../core/check.ts';
 import { lightSize } from '../core/components.ts';
 import type { ComponentDef } from '../core/components.ts';
 import type { CanvasSel } from './store.ts';
@@ -179,10 +179,6 @@ export function moveTo(d: Skin, s: CanvasSel, x: number, y: number) {
 // ---- Interface editing. Order is enum order; entries before published[list] are frozen (SPEC "Interface").
 
 export const frozenCount = (skin: Skin, t: Kind) => skin.interface.published?.[KINDS[t]] ?? 0;
-
-export function entryName(g: Group, i: number): string {
-  return g.names?.[i] ?? (g.name ?? g.id).replace(/\{n\}/g, String(i + 1)).replace(/\{i\}/g, String(i));
-}
 
 /** First enum value of each group in a list (ENUMS(ID, count) packs them). */
 export function enumOffsets(list: Group[]): number[] {

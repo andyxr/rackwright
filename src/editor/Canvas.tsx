@@ -608,7 +608,7 @@ function HpOverlay({ hp, clear, scale }: { hp: number; clear: number; scale: num
   );
 }
 
-function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px, outline }: {
+export function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px, outline }: {
   w: Widget; skin: Skin; assets: Record<string, string | undefined>; selected: boolean; isKey?: boolean; linked?: boolean; onDown: (e: RPE) => void; px: number;
   /** Draw only its footprint and centre, see-through but still there to click. */
   outline?: boolean;
@@ -652,7 +652,7 @@ function WidgetView({ w, skin, assets, selected, isKey, linked, onDown, px, outl
   );
 }
 
-function LabelView({ l, skin, selected, isKey, onDown }: { l: Label; skin: Skin; selected: boolean; isKey?: boolean; onDown?: (e: RPE) => void }) {
+export function LabelView({ l, skin, selected, isKey, onDown }: { l: Label; skin: Skin; selected: boolean; isKey?: boolean; onDown?: (e: RPE) => void }) {
   return (
     <text
       className={'label' + (selected ? ' sel' : '') + (isKey ? ' key' : '')}
