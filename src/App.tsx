@@ -23,6 +23,7 @@ import { replicate, copyItems, pasteClip, type Clip, type Offset } from './edito
 import { HP_MM } from './core/check.ts';
 import { Problems, type ExtraProblem } from './editor/Problems.tsx';
 import * as tools from './editor/pluginTools.ts';
+import { AboutDialog } from './editor/AboutDialog.tsx';
 import { ExportDialog } from './editor/ExportDialog.tsx';
 import { groupSelection, removeSelected, round3, ungroupSelection } from './editor/ops.ts';
 import * as io from './editor/io.ts';
@@ -71,6 +72,7 @@ export function App() {
   const [home, setHome] = useState(false);          // the opened folder is the plugin root (has plugin.json)
   const [builder, setBuilder] = useState<{ editing?: string } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [about, setAbout] = useState(false);
   const [alignToFirst, setAlignToFirstState] = useState(alignToFirstPref.get);
   const setAlignToFirst = (v: boolean) => { alignToFirstPref.set(v); setAlignToFirstState(v); };
   const [uiTheme, setUiThemeState] = useState(themePref.get);
@@ -439,13 +441,13 @@ export function App() {
       // Save works from inside a field too. Fields commit on blur, so blur first and save once that edit has landed.
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (builder || exporting || menu || e.repeat) return;
+        if (builder || exporting || about || menu || e.repeat) return;
         const field = t.closest<HTMLElement>('input, textarea');
         field?.blur();
         setTimeout(() => { void saveRef.current(); field?.focus(); });
         return;
       }
-      if (builder || exporting || menu || t.closest('input, textarea, select')) return;
+      if (builder || exporting || about || menu || t.closest('input, textarea, select')) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); dispatch({ type: e.shiftKey ? 'redo' : 'undo' }); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); dispatch({ type: 'redo' }); }
       else if (mod && e.key.toLowerCase() === 'd' && skin && cs.length) { e.preventDefault(); duplicate(); }
@@ -466,7 +468,7 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, skin, builder, exporting, menu, lib, skinKey, custom]);
+  }, [sel, skin, builder, exporting, about, menu, lib, skinKey, custom]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
@@ -519,6 +521,7 @@ export function App() {
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
+        <button onClick={() => setAbout(true)}>About</button>
       </header>
       {skin ? (
         <CustomCtx.Provider value={custom}>
@@ -545,6 +548,7 @@ export function App() {
           )}
         </CustomCtx.Provider>
       ) : <main className="empty">Loading…</main>}
+      {about && <AboutDialog onClose={() => setAbout(false)} />}
     </div>
   );
 }
