@@ -352,7 +352,7 @@ export function App() {
   const saveRef = useRef(save);
   useEffect(() => { saveRef.current = save; }, [save]);
   const moduleName = skin?.module.name;
-  useEffect(() => { document.title = (dirty ? '• ' : '') + (moduleName ? moduleName + ' - ' : '') + 'Rack skin editor'; }, [dirty, moduleName]);
+  useEffect(() => { document.title = (dirty ? '• ' : '') + (moduleName ? moduleName + ' - ' : '') + 'Rackwright'; }, [dirty, moduleName]);
 
   useEffect(() => { void loadExample(); /* start on the example */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -509,7 +509,7 @@ export function App() {
   return (
     <div className="app">
       <header className="toolbar">
-        <strong>{skin ? skin.module.name : 'rack-skin-editor'}{dirty ? ' •' : ''}</strong>
+        <strong>{skin ? skin.module.name : 'Rackwright'}{dirty ? ' •' : ''}</strong>
         {source?.siblings && source.siblings.length > 1 && (
           <select value={source.name} onChange={e => switchSkin(e.target.value)}>
             {source.siblings.map(n => <option key={n}>{n}</option>)}
