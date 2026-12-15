@@ -95,7 +95,10 @@ td b{color:var(--crimson);font-family:var(--mono)}
 .toc a{color:#fff;border-color:rgba(255,255,255,.75)}
 .side{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
 .side .shot{max-width:300px}
-@media (max-width:820px){.side{grid-template-columns:1fr}}
+.side.wide{grid-template-columns:minmax(0,1fr) minmax(0,460px)}
+.side.wide .shot{max-width:460px}
+h4.sub{font-family:var(--display);font-weight:300;font-size:.95rem;letter-spacing:.02em;text-transform:uppercase;margin:36px 0 12px}
+@media (max-width:820px){.side,.side.wide{grid-template-columns:1fr}}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media (max-width:720px){.pair{grid-template-columns:1fr}}
 .pair .label{font-family:var(--display);font-weight:300;text-transform:uppercase;font-size:12px;letter-spacing:.08em;margin:0 0 8px;color:var(--ink-2)}
@@ -138,6 +141,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
       <a class="pill fill" href="#align">Lining up artwork</a>
       <a class="pill" href="#layout">3 · Lay out</a>
       <a class="pill" href="#aids">Layout aids</a>
+      <a class="pill" href="#preview">Preview</a>
       <a class="pill" href="#code">4–6 · Into code</a>
       <a class="pill" href="#width">Changing the width</a>
       <a class="pill" href="#release">Release</a>
@@ -221,7 +225,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
   <h3>Artwork is only the layer behind</h3>
   <p>Keep text out of the SVG: labels come from the skin. Don't draw the controls themselves either, only what sits behind them. Here's Racker, the editor's built-in example, with its artwork turned on and off. Everything in the right-hand picture comes from the skin. To see what sits under a control, fade the artwork with the slider beside <strong>artwork</strong>, or untick <strong>controls</strong> to draw them as outlines (<a href="#aids">Layout aids</a>).</p>
   <div class="pair">
-    <figure style="margin:0"><p class="label">artwork on</p><div class="shot"><img src="img/panel-artwork-on.png" alt="Racker panel in the editor with its SVG artwork shown behind the controls: a rule under the title and section panels around the knobs, the CV row and the IN and OUT jacks"></div></figure>
+    <figure style="margin:0"><p class="label">artwork on</p><div class="shot"><img src="img/panel-artwork-on.png" alt="Racker panel in the editor with its SVG artwork shown behind the controls: a rule under the title and section panels around the knobs, the CV row, the IN and OUT jacks and the MODE knob"></div></figure>
     <figure style="margin:0"><p class="label">artwork off: controls and labels from the skin</p><div class="shot"><img src="img/panel-artwork-off.png" alt="The same panel with artwork switched off: knobs, jacks and labels still drawn from the skin"></div></figure>
   </div>
   <div class="dodont" style="margin-top:20px">
@@ -469,30 +473,32 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
     <div class="shot">
       <img src="img/editor-select-jack.png" alt="Rackwright with a plugin folder opened and its Racker module chosen, rulers along the top and left of the canvas, and the IN jack selected">
       <span class="pin" style="left:20.3%;top:1.7%">1</span>
-      <span class="pin" style="left:74.6%;top:1.7%">2</span>
+      <span class="pin" style="left:79.1%;top:1.7%">2</span>
       <span class="pin" style="left:7.2%;top:30%">3</span>
       <span class="pin" style="left:34.3%;top:76.3%">4</span>
       <span class="pin" style="left:85.5%;top:17.7%">5</span>
       <span class="pin" style="left:29%;top:87.2%">6</span>
-      <span class="pin" style="left:39.4%;top:4.5%">7</span>
+      <span class="pin" style="left:60%;top:4.5%">7</span>
+      <span class="pin" style="left:43.6%;top:1.7%">8</span>
     </div>
     <figcaption>The editor with a plugin's Racker module open. The IN jack (bottom left of the panel) is selected.</figcaption>
   </figure>
   <ol class="pins">
     <li><i>1</i><span><strong>Open folder…</strong>: pick the plugin root. A dropdown beside the module name then lists every <code>*.skin.json</code>, with ↻ next to it to reload the artwork from disk.</span></li>
-    <li><i>2</i><span><strong>artwork</strong> (with its opacity slider) <strong>/ controls / labels / grid / smart guides / rulers / HP</strong>: what the canvas shows and snaps to, see <a href="#aids">Layout aids</a>. Keep the grid on while lining things up. To the left: <strong>Save</strong> (Ctrl+S) and <strong>Export SVG…</strong> (<a href="#export">above</a>); at the far right, the Light/Dark switch for the editor itself.</span></li>
+    <li><i>2</i><span><strong>artwork</strong> (with its opacity slider) <strong>/ controls / labels / grid / smart guides / rulers / HP</strong>: what the canvas shows and snaps to, see <a href="#aids">Layout aids</a>. Keep the grid on while lining things up. To the left: <strong>Save</strong> (Ctrl+S) and <strong>Export SVG…</strong> (<a href="#export">above</a>); at the far right, the Light/Dark switch for the editor itself and <strong>About</strong>.</span></li>
     <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click, plus a <strong>Label</strong> tile for text and a <strong>Display</strong> tile for screens. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
     <li><i>4</i><span><strong>Canvas</strong>: your SVG behind, controls on top. Drag to move with grid snap (Shift keeps to one axis), arrows nudge (shift for 10×), space+drag pans, wheel zooms, right-click opens a menu.</span></li>
     <li><i>5</i><span><strong>Inspector X/Y</strong>: the numbers you copy into your SVG editor. Here: X&nbsp;15.24, Y&nbsp;115.57, the jack's centre.</span></li>
     <li><i>6</i><span><strong>Problems</strong>: validation runs live: overlapping controls, footprints past the panel's edge, unplaced interface entries. Click a problem to select the widget it's about. The triangle on the summary line folds the list away.</span></li>
     <li><i>7</i><span><strong>Rulers</strong>: mm from the panel's top left, the same numbers as the inspector and your SVG editor. Drag out of one for a guide.</span></li>
+    <li><i>8</i><span><strong>Preview</strong>: opens the panel in its own window with the controls working, see <a href="#preview">Preview</a>.</span></li>
   </ol>
   <div class="side">
     <div>
       <p>Drag in knobs, jacks and buttons, name them, set ranges and add labels, then <strong>Save</strong> (Ctrl+S, or Cmd+S on a Mac, also while typing in a field; a dot in the browser tab's title marks unsaved changes). For your own jacks, knobs, switches or buttons, make them with <strong>+ New control…</strong> first. The builder walks you through type, artwork and size, colours, behaviour, and name, and saves into <code>res/components/</code> and <code>design/components.json</code>.</p>
       <p>With nothing selected, the inspector shows module settings, including the <strong>Grid (mm)</strong> your artwork should snap to as well, <strong>Keep clear (mm)</strong> for the HP overlay's strips, and <strong>Guides X / Y</strong>, where you can type guide positions.</p>
       <p>The <strong>Interface</strong> tab lists params, inputs, outputs and lights in enum order, plus the displays. Click an entry and its widgets are outlined in green on the panel; select widgets and their entries light up in the list.</p>
-      <div class="shot" style="max-width:700px"><img src="img/toolbar.png" alt="Editor toolbar: module name, the dropdown of skins, reload artwork, Open folder, Example, Save, Export SVG, Undo, Redo, Fit, artwork with its opacity slider, controls, labels, grid, smart guides, rulers, HP"></div>
+      <div class="shot" style="max-width:700px"><img src="img/toolbar.png" alt="Editor toolbar: module name, the dropdown of skins, reload artwork, Open folder, Example, Save, Export SVG, Preview, Undo, Redo, Fit, artwork with its opacity slider, controls, labels, grid, smart guides, rulers, HP"></div>
     </div>
     <figure style="margin:0"><div class="shot"><img src="img/insp-module.png" alt="Inspector with nothing selected: module name, slug, 24 HP, artwork, grid 1.27 mm, keep clear 5.08 mm, guides X and Y, interface summary, publish, theme colours"></div><figcaption>Nothing selected: module, grid, guides and publish settings.</figcaption></figure>
   </div>
@@ -523,6 +529,36 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
     <tr><td>click an item</td><td><kbd>Shift</kbd>, or <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac)</td><td>Adding it to the selection, or taking it out again.</td></tr>
     <tr><td>click an item in a group</td><td><kbd>Alt</kbd></td><td>Picking just that item, not its group.</td></tr>
   </table>
+
+  <h3 id="preview">Try it · Preview</h3>
+  <p>Click <strong>Preview</strong> in the toolbar to open the panel in its own window, with every knob, switch and button working. Try the travel of a knob, the order of a switch's positions, and whether your labels match what each position sends, before you write any code.</p>
+  <div class="side wide">
+    <div>
+      <ul>
+        <li><strong>Knobs</strong>: drag up or down. Hold <kbd>Shift</kbd> for fine control, double-click for the default. A stepped knob jumps from one position to the next.</li>
+        <li><strong>Switches and latching buttons</strong>: each click moves to the next position, and from the last one back to the first.</li>
+        <li><strong>Momentary buttons</strong>: on while you hold the mouse button down, off when you let go.</li>
+      </ul>
+      <p>The panel along the bottom shows what comes out of the control you moved: its enum name, the raw value <code>process()</code> will read, the text Rack's tooltip will show, and the step for a stepped control. Under that are the last six changes. <strong>Reset all</strong> puts every control back to its default.</p>
+      <p>The window follows your edits, so you can leave it open while you move controls and change ranges. What you turn in it stays there: it doesn't change the skin, and loading another skin starts from the defaults again.</p>
+      <div class="callout"><strong>It stays on top</strong>In current Chrome and Edge the preview floats above the editor, and above your other apps too, until you close it. In browsers without that kind of window it opens as an ordinary pop-up, which you may have to allow.</div>
+      <p class="muted">Only params move. Jacks, displays and separate lights are drawn but don't do anything, because what they do comes from your C++.</p>
+    </div>
+    <figure style="margin:0"><div class="shot"><img src="img/preview.png" alt="The Racker preview: the knobs turned to different positions, the MODE knob at HP, and the debug panel below reading MODE_PARAM, Filter mode, raw 2, shows High-pass, step 3 of 3, above a list of earlier changes"></div><figcaption>Racker's MODE knob turned to HP: it sends 2, which Rack shows as High-pass.</figcaption></figure>
+  </div>
+
+  <h4 class="sub">Making a knob stepped</h4>
+  <div class="side">
+    <div>
+      <p>Racker's MODE is an ordinary knob whose param has stepped values. Select the knob and set its <strong>Type</strong> in the inspector:</p>
+      <ul>
+        <li><strong>switch</strong>, for named positions. Set <strong>min</strong> and <strong>max</strong> to whole numbers and list the names under <strong>labels</strong>, one per line, starting from min. MODE runs from 0 to 2: Low-pass, Band-pass, High-pass.</li>
+        <li><strong>param</strong> with <strong>snap</strong> ticked, for whole numbers without names, such as a count of 1 to 16.</li>
+      </ul>
+      <p>The LP, BP and HP on the panel are three separate labels, placed by hand where the pointer stops. Preview is the quick way to check they line up.</p>
+    </div>
+    <figure style="margin:0"><div class="shot"><img src="img/insp-stepped.png" alt="The MODE knob's settings in the inspector: type switch, min 0, max 2, default 0, and the labels Low-pass, Band-pass and High-pass"></div><figcaption>The MODE knob's settings.</figcaption></figure>
+  </div>
 </section>
 
 <!-- STEPS 4-6 -->
