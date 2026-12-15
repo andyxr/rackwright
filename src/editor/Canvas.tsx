@@ -9,8 +9,9 @@ import { Glyph } from './Glyph.tsx';
 import { CustomCtx } from './custom.ts';
 import { resolveColor } from './colors.ts';
 import { fontCss } from './fonts.ts';
-import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
+import { HANDLES, resizeBox, type Handle, addDisplay, addLabel, addWidget, bounds, centre, itemBox, expandToGroups, units, groupIndexOf, groupMembers, groupsOf, groupWidgets, labelTarget, placeEntry, round3, widgetKey, type Offset } from './ops.ts';
 import { measureLabel } from './measure.ts';
+import { InlineRename } from './InlineRename.tsx';
 import { SCREW_MM, keepClearOf, screwHoles } from './panel.ts';
 import { IS_MAC } from './ContextMenu.tsx';
 import { distances, guidesOf, placeGuide, smartSnap, type Axis, type Box, type Hints } from './guides.ts';
@@ -64,6 +65,9 @@ export const DISPLAY_DND = 'application/x-skin-display';
 
 export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitKey, ghosts = [], keyFirst = false, onMenu }: Props) {
   const menuOnItem = useRef(false);
+  // The item last pressed and not dragged. The canvas captures the pointer, so a double-click lands on it, not the item.
+  const pressed = useRef<CanvasSel | null>(null);
+  const [renaming, setRenaming] = useState<CanvasSel | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ tx: 20, ty: 20, s: 4 });
   const drag = useRef<Drag | null>(null);
@@ -179,6 +183,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
     }
     if (e.button !== 0 || space.current) return; // let the background handler pan
     e.stopPropagation();
+    if (!addKey(e)) pressed.current = { kind, i };
     const cur = onCanvas(sel);
     let next: CanvasSel[] = cur;
     // A click takes the item's whole group; alt-click takes just the item.
@@ -296,6 +301,7 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
     const p = toMm(e);
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) * view.s < 3) return;
     d.moved = true;
+    pressed.current = null;
     // Shift held: only along the axis the pointer has gone further on.
     const locked: Axis | undefined = !e.shiftKey ? undefined : Math.abs(p.x - d.sx) >= Math.abs(p.y - d.sy) ? 'y' : 'x';
     let dx = locked === 'x' ? 0 : snapV(d.ax + p.x - d.sx) - d.ax, dy = locked === 'y' ? 0 : snapV(d.ay + p.y - d.sy) - d.ay;
@@ -389,6 +395,8 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
     <div
       ref={wrap}
       className={'canvas' + (panning ? ' panning' : '')}
+      onPointerDownCapture={() => { pressed.current = null; }}
+      onDoubleClick={() => { if (pressed.current) setRenaming(pressed.current); }}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -475,6 +483,11 @@ export function Canvas({ skin, sel, dispatch, assets, show, artOpacity = 1, fitK
           );
         })()}
       </svg>
+      {renaming && (renaming.kind === 'widget' ? skin.widgets : skin.labels ?? [])[renaming.i] && (() => {
+        const c = centre(skin, renaming);
+        return <InlineRename key={renaming.kind + renaming.i} skin={skin} item={renaming} x={view.tx + c.x * view.s} y={view.ty + c.y * view.s} scale={view.s}
+          dispatch={dispatch} onClose={() => setRenaming(null)} />;
+      })()}
     </div>
   );
 }

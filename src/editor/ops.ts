@@ -147,6 +147,33 @@ export function isFrozen(skin: Skin, kind: Kind, id: string): boolean {
   return skin.interface[list].findIndex(g => g.id === id) < n;
 }
 
+export const asId = (v: string) => v.trim().toUpperCase();
+
+/** Why an interface entry or a display can't go from one id to another (null if it can). to: from asId. */
+export function renameProblem(skin: Skin, t: Widget['type'], from: string, to: string): string | null {
+  if (t !== 'display') {
+    const i = skin.interface[KINDS[t]].findIndex(g => g.id === from);
+    if (i < 0) return 'No ' + t + ' entry ' + from + ' to rename.';
+    if (i < frozenCount(skin, t)) return 'Shipped in ' + (skin.interface.published?.version ?? 'a release') + ': this id is locked.';
+  }
+  if (!/^[A-Z][A-Z0-9_]*$/.test(to)) return 'Letters, digits and _ only, starting with a letter.';
+  const taken = t === 'display' ? skin.widgets.some(w => w.type === 'display' && w.id === to) : skin.interface[KINDS[t]].some(g => g.id === to);
+  return to !== from && taken ? to + ' is already a' + (t === 'input' || t === 'output' ? 'n ' : ' ') + t + '.' : null;
+}
+
+/** Points tied labels and editor groups at an entry's new id. */
+function renameRefs(d: Skin, t: Widget['type'], from: string, to: string) {
+  const old = t + ':' + from, moved = (r: string) => (r === old || r.startsWith(old + '[') ? t + ':' + to + r.slice(old.length) : r);
+  for (const l of d.labels ?? []) if (l.for) l.for = moved(l.for);
+  setGroups(d, groupsOf(d).map(g => g.map(moved)));
+}
+
+/** Renames a display, and the copies that share its id. */
+export function renameDisplay(d: Skin, from: string, to: string) {
+  for (const w of d.widgets) if (w.type === 'display' && w.id === from) w.id = to;
+  renameRefs(d, 'display', from, to);
+}
+
 // Renames an interface group and every widget/light/label reference to it.
 export function renameGroup(d: Skin, kind: Kind, from: string, to: string) {
   const g = d.interface[KINDS[kind]].find(g => g.id === from);
@@ -156,11 +183,7 @@ export function renameGroup(d: Skin, kind: Kind, from: string, to: string) {
     if (w.type === kind && w.id === from) w.id = to;
     if (kind === 'light' && w.light?.id === from) w.light.id = to;
   }
-  for (const l of d.labels ?? []) {
-    if (l.for?.startsWith(kind + ':' + from)) l.for = kind + ':' + to + l.for.slice(kind.length + 1 + from.length);
-  }
-  const prefix = kind + ':' + from + '[';
-  setGroups(d, groupsOf(d).map(g => g.map(r => (r.startsWith(prefix) ? kind + ':' + to + r.slice(prefix.length - 1) : r))));
+  renameRefs(d, kind, from, to);
 }
 
 export const round3 = (v: number) => Math.round(v * 1000) / 1000;

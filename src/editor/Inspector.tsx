@@ -23,7 +23,7 @@ import {
   bounds, describeReplicate, gridOffsets, replicate, round3, type Offset,
   addLabel, deleteGroup, alignUnits, distributeUnits, groupIndexOf, groupSelection, ungroupSelection, units, rekeyWidget, widgetKey,
   type Edge, enumOffsets, frozenCount, markPublished, moveGroup, moveTo, placeEntry, placements,
-  renameGroup, setCount, setNaming, swapClass,
+  asId, renameGroup, renameProblem, setCount, setNaming, swapClass,
 } from './ops.ts';
 
 type D = Dispatch<Action>;
@@ -339,10 +339,9 @@ export function GroupEditor({ skin, t, i, dispatch, compact, current }: {
     <>
       <Section title={KINDS[t] + '[' + i + '] ' + g.id + (frozen ? ' (frozen)' : '')}>
         <Field label="Enum id" value={g.id} disabled={frozen} onCommit={v => {
-          const to = v.trim().toUpperCase();
-          if (!/^[A-Z][A-Z0-9_]*$/.test(to)) return setIdErr('Upper case letters, digits and _; starts with a letter.');
-          if (list.some(o => o !== g && o.id === to)) return setIdErr(to + ' is already a ' + t + '.');
-          setIdErr('');
+          const to = asId(v), problem = renameProblem(skin, t, g.id, to);
+          setIdErr(problem ?? '');
+          if (problem) return;
           dispatch({ type: 'edit', fn: d => renameGroup(d, t, g.id, to) });
         }} />
         {idErr && <p className="hint error">{idErr}</p>}
