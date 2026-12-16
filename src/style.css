@@ -163,6 +163,10 @@ ul.summary li.warn { color: var(--warn); }
 .canvas .selbox.key { stroke: var(--os8-key); }
 /* An interface entry picked in the Interface list: its widgets glow green. Drawn over the panel, so the same in both themes. */
 .canvas .linkbox { fill: #2fd04a33; stroke: #2fd04a; pointer-events: none; }
+/* The line from an Interface entry to its widgets: half a second in all, fading at the end. */
+.link-lines { position: fixed; z-index: 5; left: 0; top: 0; height: 100vh; overflow: hidden; pointer-events: none; animation: link-lines .5s linear forwards; }
+.link-lines line { stroke: #2fd04a; stroke-width: 2; stroke-linecap: round; }
+@keyframes link-lines { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .canvas .rename { position: absolute; z-index: 2; height: 0; display: flex; flex-direction: column; align-items: center; }
 .canvas .rename.center { transform: translateX(-50%); }
 .canvas .rename.right { transform: translateX(calc(-100% + 7px)); align-items: flex-end; }
