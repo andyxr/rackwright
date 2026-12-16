@@ -18,7 +18,7 @@
   --mono:ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
 body{margin:0;background:var(--page);color:var(--ink);font-family:var(--body);font-size:18px;line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:var(--crimson);text-underline-offset:3px}
 .wrap{max-width:1180px;margin:0 auto;padding:16px}
@@ -91,8 +91,16 @@ td b{color:var(--crimson);font-family:var(--mono)}
 .steps{counter-reset:s;list-style:none;padding:0;margin:20px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
 .steps li{counter-increment:s;background:var(--glass);border-radius:22px;padding:20px;font-size:16px;border:1px solid rgba(255,255,255,.7)}
 .steps li::before{content:counter(s);display:block;font-family:var(--display);font-weight:200;font-size:40px;line-height:1;color:var(--crimson);margin-bottom:10px}
-.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}
-.toc a{color:#fff;border-color:rgba(255,255,255,.75)}
+/* The hero's bottom edge, which stays at the top of the window once you scroll past it. One row: it scrolls sideways when it doesn't fit. */
+.hero{border-radius:32px 32px 0 0;margin-bottom:0;padding-bottom:28px}
+.toc{position:sticky;top:0;z-index:10;display:flex;gap:4px;padding:10px 24px 14px;background:var(--crimson);border-radius:0 0 32px 32px;box-shadow:0 14px 24px -18px rgba(31,35,41,.6);overflow-x:auto;scrollbar-width:none}
+.toc::-webkit-scrollbar{display:none}
+.toc a{flex:none;color:#fff;border-color:transparent;font-size:13px;padding:5px 10px}
+.toc a:first-child{margin-left:auto} .toc a:last-child{margin-right:auto}
+.toc a:hover{background:rgba(255,255,255,.14)}
+.toc a[aria-current]{border-color:#fff;box-shadow:inset 0 0 0 1px #fff}
+.toc a:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+@media print{.toc{position:static}}
 .side{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
 .side .shot{max-width:300px}
 .side.wide{grid-template-columns:minmax(0,1fr) minmax(0,460px)}
@@ -134,21 +142,22 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
     <h1><span>A brand new</span><span>panel,</span><span>start to finish</span></h1>
     <div class="bar"></div>
     <p class="lede">From an empty VCV Rack module to a finished panel, in any plugin. The focus is the artwork: how to draw an SVG whose boxes, wells and dividers sit exactly where the editor puts the controls.</p>
-    <nav class="toc" aria-label="Contents">
-      <a class="pill" href="#loop">The loop</a>
-      <a class="pill" href="#create">1 · Set up</a>
-      <a class="pill" href="#draw">2 · Draw</a>
-      <a class="pill fill" href="#align">Lining up artwork</a>
-      <a class="pill" href="#layout">3 · Lay out</a>
-      <a class="pill" href="#aids">Layout aids</a>
-      <a class="pill" href="#preview">Preview</a>
-      <a class="pill" href="#code">4–6 · Into code</a>
-      <a class="pill" href="#width">Changing the width</a>
-      <a class="pill" href="#release">Release</a>
-      <a class="pill" href="#checklist">Checklist</a>
-    </nav>
   </div>
 </header>
+<nav class="toc" aria-label="Contents">
+  <a class="pill" href="#loop" aria-current="true">The loop</a>
+  <a class="pill" href="#create">1 · Set up</a>
+  <a class="pill" href="#draw">2 · Draw</a>
+  <a class="pill" href="#align">Lining up artwork</a>
+  <a class="pill" href="#layout">3 · Lay out</a>
+  <a class="pill" href="#aids">Layout aids</a>
+  <a class="pill" href="#preview">Preview</a>
+  <a class="pill" href="#code">4–6 · Into code</a>
+  <a class="pill" href="#width">Changing the width</a>
+  <a class="pill" href="#release">Release</a>
+  <a class="pill" href="#scripts">Scripts</a>
+  <a class="pill" href="#checklist">Checklist</a>
+</nav>
 
 <!-- LOOP -->
 <section class="frame" id="loop">
@@ -628,7 +637,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
   <p>Repeat steps 3–6 as you go. Rack draws the panel the same way the editor does, so what lined up on the editor's grid lines up in Rack.</p>
 
   <h3>The generator is yours</h3>
-  <p>Rackwright doesn't ship one, because the C++ it writes has to fit how your plugin is put together. A skin is plain JSON, so a generator is a short script: <code>SPEC.md</code> describes every field and what a generator does with it, <code>schema/skin.schema.json</code> is the JSON Schema, and <code>examples/Racker.skin.json</code> is a complete skin to test against. Ljómi Systems' plugin is one that works this way: its generator writes a <code>&lt;Slug&gt;Skin.hpp</code> per module that the module's <code>.cpp</code> includes.</p>
+  <p>Rackwright doesn't ship one yet (<a href="#scripts">one is on the way</a>), and the C++ it writes has to fit how your plugin is put together. A skin is plain JSON, so a generator is a short script: <code>SPEC.md</code> describes every field and what a generator does with it, <code>schema/skin.schema.json</code> is the JSON Schema, and <code>examples/Racker.skin.json</code> is a complete skin to test against. Ljómi Systems' plugin is one that works this way: its generator writes a <code>&lt;Slug&gt;Skin.hpp</code> per module that the module's <code>.cpp</code> includes.</p>
   <p>To check a skin from the terminal or in your tests, run this from the Rackwright folder. It exits 1 on errors:</p>
 <pre>node tools/validate.mjs <span class="hl">../your-plugin/design/Delay.skin.json</span></pre>
   <div class="callout"><strong>Generate on Save</strong>If your plugin keeps its generator's logic in <code>tools/core/gen_skin.mjs</code>, the editor runs it on every Save and writes the files it returns; its errors show under Problems. The README's "The plugin's scripts" has the details.</div>
@@ -661,6 +670,27 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
 <pre>node tools/validate.mjs ../your-plugin/design/Delay.skin.json --against=<span class="hl">Delay-2.0.0.skin.json</span></pre>
 </section>
 
+<!-- SCRIPTS -->
+<section class="frame" id="scripts">
+  <div class="kicker">Coming soon</div>
+  <h2>Scripts</h2>
+  <div class="callout"><strong>Not available yet</strong>These scripts don't come with Rackwright yet. They currently live in the Ljómi Systems plugin, and this is a look at what's on the way, so details may change. Until then, generate the C++ and check the artwork with your own tools, as described above.</div>
+  <p>They cover the steps around the editor: starting a module, turning its skin into C++, checking and cleaning the artwork, and changing the width. You'll run them from your plugin's root folder. Square brackets mark optional arguments.</p>
+  <div style="overflow-x:auto">
+    <table style="table-layout:fixed;width:100%;min-width:760px;max-width:none">
+      <colgroup><col style="width:22%"><col style="width:40%"><col style="width:38%"></colgroup>
+      <tr><th>Script</th><th>How to run it</th><th>Arguments</th></tr>
+      <tr><td><code>tools/<wbr>new_module.mjs</code><br><span class="muted" style="font-size:13px">Scaffold a new module from a skin</span></td><td><pre style="margin:0;font-size:12px;padding:12px 14px;white-space:pre-wrap;word-break:break-word">node tools/new_module.mjs &lt;Slug&gt; <span style="white-space:nowrap">[--name="Display Name"]</span> <span style="white-space:nowrap">[--hp=10]</span> <span style="white-space:nowrap">[--desc="One line"]</span> <span style="white-space:nowrap">[--tags=Tag1,Tag2]</span> <span style="white-space:nowrap">[--dry-run]</span></pre></td><td style="font-size:13px;line-height:1.5"><code>&lt;Slug&gt;</code> module slug and C++ struct name: letters, digits, _; permanent once published<br><code>--name</code> display name (default: the slug)<br><code>--hp</code> width in HP, 3–84 (default 10)<br><code>--desc</code> one-line description for plugin.json<br><code>--tags</code> comma-separated tags from Rack's tag list<br><code>--dry-run</code> print every file it would write, write nothing</td></tr>
+      <tr><td><code>tools/<wbr>gen_skin.mjs</code><br><span class="muted" style="font-size:13px">Skin → &lt;Slug&gt;Skin.hpp (+ CustomComponents.hpp)</span></td><td><pre style="margin:0;font-size:12px;padding:12px 14px;white-space:pre-wrap;word-break:break-word">node tools/gen_skin.mjs design/&lt;Slug&gt;.skin.json <span style="white-space:nowrap">[--out=…]</span> <span style="white-space:nowrap">[--check]</span>
+node tools/gen_skin.mjs <span style="white-space:nowrap">--components=design/components.json</span> <span style="white-space:nowrap">[--out=…]</span> <span style="white-space:nowrap">[--check]</span></pre></td><td style="font-size:13px;line-height:1.5"><code>&lt;skin.json&gt;</code> the skin to generate from<br><code>--components=</code> instead: write only src/common/CustomComponents.hpp from this library<br><code>--out=</code> write the header somewhere else<br><code>--check</code> write nothing; exit 1 if the header or published record is out of date</td></tr>
+      <tr><td><code>tools/<wbr>check_panel.mjs</code><br><span class="muted" style="font-size:13px">Lint panel SVGs</span></td><td><pre style="margin:0;font-size:12px;padding:12px 14px;white-space:pre-wrap;word-break:break-word">node tools/check_panel.mjs <span style="white-space:nowrap">[--fix]</span> <span style="white-space:nowrap">[res/&lt;Slug&gt;.svg …]</span></pre></td><td style="font-size:13px;line-height:1.5"><code>files</code> SVGs to check (default: every res/*.svg)<br><code>--fix</code> restore width="…mm" height="128.5mm" and an mm viewBox after an SVG-Edit save<br><span class="muted">Also warns when the artwork reaches past the left or right edge (Rack cuts it off). Embedded-image errors after an SVG-Edit save: run strip_svg_images.</span></td></tr>
+      <tr><td><code>tools/<wbr>strip_svg_images.mjs</code><br><span class="muted" style="font-size:13px">Remove embedded images (SVG-Edit's component pictures) from panels</span></td><td><pre style="margin:0;font-size:12px;padding:12px 14px;white-space:pre-wrap;word-break:break-word">node tools/strip_svg_images.mjs <span style="white-space:nowrap">[--dry-run]</span> <span style="white-space:nowrap">[res/&lt;Slug&gt;.svg …]</span></pre></td><td style="font-size:13px;line-height:1.5"><code>files</code> SVGs to clean (default: every res/*.svg)<br><code>--dry-run</code> list the images it would remove, write nothing<br><span class="muted">Removes every &lt;image&gt; (SVG-Edit leaves its <code>pic-…</code> placement pictures in &lt;defs&gt; on save, which check_panel rejects) and any &lt;defs&gt; left empty; the rest of the file is kept byte for byte. Warns if a &lt;use&gt; still points at a removed image.</span></td></tr>
+      <tr><td><code>tools/<wbr>set_hp.mjs</code><br><span class="muted" style="font-size:13px">Change an unreleased module's width</span></td><td><pre style="margin:0;font-size:12px;padding:12px 14px;white-space:pre-wrap;word-break:break-word">node tools/set_hp.mjs &lt;Slug | design/&lt;Slug&gt;.skin.json&gt; <span style="white-space:nowrap">--hp=N</span> <span style="white-space:nowrap">[--center]</span> <span style="white-space:nowrap">[--template]</span> <span style="white-space:nowrap">[--keep-art]</span> <span style="white-space:nowrap">[--dry-run]</span></pre></td><td style="font-size:13px;line-height:1.5"><code>&lt;Slug | skin&gt;</code> the module, by slug or skin path<br><code>--hp=N</code> new width, 3–84 HP (required); the current HP refits a background that doesn't match the width<br><code>--center</code> shift everything by half the change, keeping the layout centred<br><code>--template</code> start the artwork over from tools/templates/&lt;N&gt;hp.svg (old panel kept)<br><code>--keep-art</code> resize the root only; don't swap the template background groups (can't combine with --template)<br><code>--dry-run</code> report the changes, write nothing</td></tr>
+    </table>
+  </div>
+  <p class="muted">The editor can already run three of them for you: gen_skin on every Save, and check_panel and strip_svg_images from Problems. It looks for their logic in your plugin's <code>tools/core/</code> folder. To write your own versions now, see "The plugin's scripts" in the README.</p>
+</section>
+
 <!-- CHECKLIST -->
 <section class="frame closing" id="checklist">
   <h2>Artwork alignment checklist</h2>
@@ -683,5 +713,31 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
   <span>Rackwright</span>
 </footer>
 </div>
+<script>
+// Outlines the contents link of the section being read.
+(() => {
+  const nav = document.querySelector('.toc'), links = [...nav.querySelectorAll('a')];
+  const targets = links.map(a => document.querySelector(a.hash));
+  let picked = links.findIndex(a => a.hash === location.hash); // a link just followed wins until the reader scrolls
+  let current = -1;
+  function update() {
+    const vh = innerHeight, left = document.documentElement.scrollHeight - vh - scrollY, top = nav.offsetHeight + 40;
+    // The reading line sits under the bar, and slides down the window over the last screenful so the final sections get their turn.
+    const line = top + Math.max(0, vh - top - left);
+    const at = picked >= 0 ? picked : Math.max(0, targets.findLastIndex(t => t.getBoundingClientRect().top <= line));
+    if (at === current) return;
+    current = at;
+    links.forEach((a, i) => (i === at ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    const a = links[at];
+    nav.scrollTo({ left: a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2 });
+  }
+  links.forEach((a, i) => a.addEventListener('click', () => { picked = i; update(); }));
+  const release = e => { if (!nav.contains(e.target)) picked = -1; };
+  for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(t, release, { passive: true });
+  addEventListener('scroll', update, { passive: true });
+  addEventListener('resize', update);
+  update();
+})();
+</script>
 </body>
 </html>
