@@ -1,5 +1,6 @@
 // A right-click menu: rows of commands, rows of icon buttons, separators. Closes on a pick, Escape or a click elsewhere.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useDismiss } from './useDismiss.ts';
 
 export type MenuEntry =
   | { label: string; keys?: string; disabled?: boolean; run: () => void }
@@ -18,29 +19,18 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     const r = box.current!.getBoundingClientRect();
     setPos({ left: Math.max(4, x + r.width > innerWidth - 4 ? x - r.width : x), top: Math.max(4, y + r.height > innerHeight - 4 ? y - r.height : y) });
   }, [x, y]);
+  useDismiss(box, onClose);
   useEffect(() => {
     const buttons = () => Array.from(box.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
-    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
       const bs = buttons(), at = bs.indexOf(document.activeElement as HTMLButtonElement);
       bs[(at + (e.key === 'ArrowDown' ? 1 : bs.length - 1) + (at < 0 && e.key === 'ArrowUp' ? 1 : 0)) % bs.length]?.focus();
     };
-    window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
-    window.addEventListener('wheel', onClose, true);
-    window.addEventListener('resize', onClose);
-    window.addEventListener('blur', onClose);
-    return () => {
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key, true);
-      window.removeEventListener('wheel', onClose, true);
-      window.removeEventListener('resize', onClose);
-      window.removeEventListener('blur', onClose);
-    };
-  }, [onClose]);
+    return () => window.removeEventListener('keydown', key, true);
+  }, []);
   const pick = (run: () => void) => () => { onClose(); run(); };
   return (
     <div ref={box} className="menu" role="menu" style={pos} onContextMenu={e => e.preventDefault()}>

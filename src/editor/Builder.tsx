@@ -10,6 +10,7 @@ import {
   type Draft, type Parts, type Planned, type Src,
 } from './build.ts';
 import { svgTextSize, type Size } from './svgSize.ts';
+import { ControlStage, stageBox } from './ControlStage.tsx';
 
 export interface BuilderProps {
   lib: Library;
@@ -421,7 +422,6 @@ function Preview({ d, parts, layers, autoFoot }: { d: Draft; parts: Parts; layer
   const L = (s: Src) => layers[srcKey(s)];
   const sizes = allSrcs(parts).map(s => L(s)?.size).filter((s): s is Size => !!s);
   const D = Math.max(4, d.footprint ?? 0, ...sizes.map(s => Math.max(s.w, s.h)));
-  const half = Math.max(D * 0.8, 10);
   const img = (s: Src, k: string) => {
     const l = L(s);
     return l?.size ? <image key={k} href={l.url} x={-l.size.w / 2} y={-l.size.h / 2} width={l.size.w} height={l.size.h} /> : null;
@@ -430,7 +430,6 @@ function Preview({ d, parts, layers, autoFoot }: { d: Draft; parts: Parts; layer
   const frames = parts.main.length;
   const frame = d.type === 'switch' ? Math.min(pos, frames - 1) : d.type === 'button' ? ((d.latch ? on : down) && frames > 1 ? 1 : 0) : 0;
   const lightOn = d.type === 'button' && d.lit && (d.latch ? on : down);
-  const ray = (a: number) => { const r = (a * Math.PI) / 180; return { x2: Math.sin(r) * half * 0.95, y2: -Math.cos(r) * half * 0.95 }; };
   const foot = d.footprint ?? autoFoot;
 
   const onDown = (e: RPE) => {
@@ -445,21 +444,16 @@ function Preview({ d, parts, layers, autoFoot }: { d: Draft; parts: Parts; layer
 
   return (
     <div className="builder-preview">
-      <svg viewBox={[-half, -half, 2 * half, 2 * half].join(' ')} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
+      <svg viewBox={stageBox(D)} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
         className={d.type === 'knob' ? 'knob' : 'press'}>
-        <rect x={-half} y={-half} width={2 * half} height={2 * half} fill="#2b2f38" />
-        {d.type === 'knob' && <g stroke="#ffffff40" strokeWidth={D / 120}><line x1={0} y1={0} {...ray(d.minAngle)} /><line x1={0} y1={0} {...ray(d.maxAngle)} /></g>}
-        {parts.below.map((s, i) => img(s, 'b' + i))}
-        {d.type === 'knob'
-          ? <g transform={'rotate(' + angle + ')'}>{parts.main[0] && img(parts.main[0], 'm')}</g>
-          : parts.main[frame] && img(parts.main[frame], 'm' + frame)}
-        {parts.above.map((s, i) => img(s, 'a' + i))}
-        {d.type === 'button' && d.lit && <circle r={D / 6} fill={lightOn ? '#ffd23a' : '#ffd23a30'} />}
-        <g transform={'translate(' + (-half + 1.5) + ' ' + (half - 1.5) + ')'} stroke="#ffffff80" strokeWidth={0.15}>
-          <line x1={0} x2={10} y1={0} y2={0} /><line x1={0} x2={0} y1={-0.6} y2={0.6} /><line x1={10} x2={10} y1={-0.6} y2={0.6} />
-          <text x={5} y={-0.9} fontSize={1.4} fill="#ffffffa0" stroke="none" textAnchor="middle">10 mm</text>
-        </g>
-        {foot && <circle r={foot / 2} fill="none" stroke="#4fa8ff" strokeWidth={D / 150} strokeDasharray={D / 40 + ' ' + D / 60} />}
+        <ControlStage d={D} stops={d.type === 'knob' ? [d.minAngle, d.maxAngle] : undefined} foot={foot}>
+          {parts.below.map((s, i) => img(s, 'b' + i))}
+          {d.type === 'knob'
+            ? <g transform={'rotate(' + angle + ')'}>{parts.main[0] && img(parts.main[0], 'm')}</g>
+            : parts.main[frame] && img(parts.main[frame], 'm' + frame)}
+          {parts.above.map((s, i) => img(s, 'a' + i))}
+          {d.type === 'button' && d.lit && <circle r={D / 6} fill={lightOn ? '#ffd23a' : '#ffd23a30'} />}
+        </ControlStage>
       </svg>
       <div className="hint">
         {d.type === 'knob' && 'Angle ' + angle.toFixed(1) + '°. '}

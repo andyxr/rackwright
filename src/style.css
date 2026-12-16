@@ -217,6 +217,10 @@ button.icon { display: inline-flex; align-items: center; justify-content: center
 .menu .menu-item kbd { font: inherit; color: var(--dim); }
 .menu .menu-item:hover:not(:disabled) kbd { color: inherit; }
 .menu .menu-icons { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 8px; }
+/* A component enlarged, pointing back at its palette tile. The arrow is a square turned 45 degrees, half under the box. */
+.callout { position: fixed; z-index: 20; width: 340px; padding: 10px 12px; display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--os8-frame); border-radius: 4px; box-shadow: var(--os8-bevel), var(--os8-drop); }
+.callout svg { width: 100%; aspect-ratio: 1; border-radius: 2px; border: 1px solid var(--os8-frame); }
+.callout-arrow { position: absolute; left: -7px; width: 12px; height: 12px; margin-top: -6px; transform: rotate(45deg); background: var(--panel); border: solid var(--os8-frame); border-width: 0 0 1px 1px; }
 .builder-backdrop { position: fixed; inset: 0; background: var(--os8-backdrop); display: grid; place-items: center; z-index: 10; }
 .builder { width: min(980px, 96vw); height: min(680px, 92vh); display: grid; grid-template-rows: auto 1fr auto; background: var(--panel); border: 1px solid var(--os8-frame); border-radius: 4px; box-shadow: var(--os8-bevel), var(--os8-drop); overflow: hidden; }
 .builder > header, .builder > footer { display: flex; gap: 10px; align-items: center; padding: 8px 12px; }
