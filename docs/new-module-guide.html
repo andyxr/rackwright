@@ -486,7 +486,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
   <ol class="pins">
     <li><i>1</i><span><strong>Open folder…</strong>: pick the plugin root. A dropdown beside the module name then lists every <code>*.skin.json</code>, with ↻ next to it to reload the artwork from disk.</span></li>
     <li><i>2</i><span><strong>artwork</strong> (with its opacity slider) <strong>/ controls / labels / grid / smart guides / rulers / HP</strong>: what the canvas shows and snaps to, see <a href="#aids">Layout aids</a>. Keep the grid on while lining things up. To the left: <strong>Save</strong> (Ctrl+S) and <strong>Export SVG…</strong> (<a href="#export">above</a>); at the far right, the Light/Dark switch for the editor itself and <strong>About</strong>.</span></li>
-    <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click; Alt-click (Option-click on a Mac) one to see it enlarged. Plus a <strong>Label</strong> tile for text and a <strong>Display</strong> tile for screens. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
+    <li><i>3</i><span><strong>Palette</strong>: drag knobs, jacks and buttons in, or double-click; Alt-click one to <a href="#enlarge">see it enlarged</a>. Plus a <strong>Label</strong> tile for text and a <strong>Display</strong> tile for screens. <strong>+ New control…</strong> at the top makes your own (needs the plugin root open).</span></li>
     <li><i>4</i><span><strong>Canvas</strong>: your SVG behind, controls on top. Drag to move with grid snap (Shift keeps to one axis), arrows nudge (shift for 10×), space+drag pans, wheel zooms, double-click <a href="#rename">renames</a>, right-click opens a menu.</span></li>
     <li><i>5</i><span><strong>Inspector X/Y</strong>: the numbers you copy into your SVG editor. Here: X&nbsp;15.24, Y&nbsp;115.57, the jack's centre.</span></li>
     <li><i>6</i><span><strong>Problems</strong>: validation runs live: overlapping controls, footprints past the panel's edge, unplaced interface entries. Click a problem to select the widget it's about. The triangle on the summary line folds the list away.</span></li>
@@ -501,6 +501,20 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
       <div class="shot" style="max-width:700px"><img src="img/toolbar.png" alt="Editor toolbar: module name, the dropdown of skins, reload artwork, Open folder, Example, Save, Export SVG, Preview, Undo, Redo, Fit, artwork with its opacity slider, controls, labels, grid, smart guides, rulers, HP"></div>
     </div>
     <figure style="margin:0"><div class="shot"><img src="img/insp-module.png" alt="Inspector with nothing selected: module name, slug, 24 HP, artwork, grid 1.27 mm, keep clear 5.08 mm, guides X and Y, interface summary, publish, theme colours"></div><figcaption>Nothing selected: module, grid, guides and publish settings.</figcaption></figure>
+  </div>
+
+  <h3 id="enlarge">A closer look at a component</h3>
+  <div class="side wide">
+    <div>
+      <p>The palette's tiles are small. To see a component properly before you place it, hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) and click its tile. It opens enlarged beside the tile, and nothing is added to the panel. This works for Rack's components and your plugin's own controls.</p>
+      <ul>
+        <li><strong>Size</strong>: the 10&nbsp;mm bar gives the scale, and the size in mm is written underneath.</li>
+        <li><strong>Footprint</strong>: the dashed blue circle is the space Problems uses to check for overlaps. Components without a footprint don't have one.</li>
+        <li><strong>Knob travel</strong>: the two thin lines mark where the knob stops at each end.</li>
+      </ul>
+      <p>Click anywhere else, scroll or press <kbd>Esc</kbd> to close it.</p>
+    </div>
+    <figure style="margin:0"><div class="shot"><img src="img/component-callout.png" alt="The Components panel with a callout pointing at the Round tile: RoundBlackKnob enlarged, with its dashed blue footprint, two lines marking its travel, a 10 mm scale bar, and the text Size 9.60 x 9.60 mm, Footprint 10 mm"></div><figcaption>Alt-click on the RoundBlackKnob tile.</figcaption></figure>
   </div>
 
   <h3>Arranging</h3>
@@ -556,6 +570,7 @@ footer{font-size:14px;color:var(--ink-2);padding:8px 24px 40px;display:flex;just
     <tr><td>have a selection</td><td><kbd>Alt</kbd></td><td>The distances around it.</td></tr>
     <tr><td>click an item</td><td><kbd>Shift</kbd>, or <kbd>Ctrl</kbd> (<kbd>Cmd</kbd> on a Mac)</td><td>Adding it to the selection, or taking it out again.</td></tr>
     <tr><td>click an item in a group</td><td><kbd>Alt</kbd></td><td>Picking just that item, not its group.</td></tr>
+    <tr><td>click a component in the palette</td><td><kbd>Alt</kbd></td><td>Seeing it <a href="#enlarge">enlarged</a>.</td></tr>
   </table>
 
   <h3 id="preview">Try it · Preview</h3>
