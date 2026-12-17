@@ -1,5 +1,6 @@
 // Properties of the selection; module settings when nothing is selected.
 import { useContext, useState, useEffect, useRef, type Dispatch, type ReactNode } from 'react';
+import { Combo, type ComboOption } from './Combo.tsx';
 import type { Skin, Widget, Label, Kind, Group, ParamConfig } from '../core/types.ts';
 import { entryName, KINDS, footprint } from '../core/check.ts';
 import { BY_CLASS, COMPONENTS, componentDef } from '../core/components.ts';
@@ -29,20 +30,21 @@ import {
 type D = Dispatch<Action>;
 
 // A text/number input that commits on blur or Enter, so typing isn't one undo step per keystroke.
-function Field({ label, value, onCommit, type = 'text', step, disabled, list, focus }: {
+function Field({ label, value, onCommit, type = 'text', step, disabled, options, focus }: {
   label: string; value: string | number | undefined; onCommit: (v: string) => void;
-  type?: 'text' | 'number'; step?: number; disabled?: boolean; list?: string; focus?: boolean;
+  type?: 'text' | 'number'; step?: number; disabled?: boolean; options?: (string | ComboOption)[]; focus?: boolean;
 }) {
   const [v, setV] = useState(String(value ?? ''));
   useEffect(() => setV(String(value ?? '')), [value]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focus) { input.current?.focus(); input.current?.select(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const commit = () => { if (v !== String(value ?? '')) onCommit(v); };
+  if (options) return <label className="field"><span>{label}</span><Combo value={String(value ?? '')} options={options} onCommit={onCommit} focus={focus} /></label>;
   return (
     <label className="field">
       <span>{label}</span>
       <input
-        type={type} step={step} value={v} disabled={disabled} list={list}
+        type={type} step={step} value={v} disabled={disabled}
         ref={input}
         onChange={e => setV(e.target.value)}
         onBlur={commit}
@@ -73,6 +75,24 @@ function Select({ label, value, options, onChange }: { label: string; value: str
       <span>{label}</span>
       <select value={value} onChange={e => onChange(e.target.value)}>
         {options.map(o => <option key={o} value={o}>{o || '(none)'}</option>)}
+      </select>
+    </label>
+  );
+}
+
+// Every known class to pick from; "Other…" swaps in a text field for a name the editor doesn't know.
+const OTHER = ' other';
+function ClassField({ value, classes, onCommit }: { value: string; classes: string[]; onCommit: (v: string) => void }) {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => setTyping(false), [value]);
+  if (typing) return <div onBlur={() => setTyping(false)}><Field label="Class" value={value} focus onCommit={v => { if (v.trim()) onCommit(v.trim()); }} /></div>;
+  const options = classes.includes(value) ? classes : [value, ...classes];
+  return (
+    <label className="field">
+      <span>Class</span>
+      <select value={value} onChange={e => { if (e.target.value === OTHER) setTyping(true); else onCommit(e.target.value); }}>
+        {options.map(o => <option key={o} value={o}>{o}</option>)}
+        <option value={OTHER}>Other…</option>
       </select>
     </label>
   );
@@ -162,15 +182,14 @@ function WidgetPanel({ skin, i, w, edit, dispatch, onSwap }: { skin: Skin; i: nu
   const kind = w.type as Kind;
   const groups = isDisplay ? [] : skin.interface[KINDS[kind]];
   const g = groups.find(g => g.id === w.id);
-  const classes = [
+  const classes = [...new Set([
     ...Object.entries(lib?.components ?? {}).filter(([, c]) => !isDisplay && kindsOf(c).includes(kind)).map(([cls]) => cls),
     ...COMPONENTS.filter(c => isDisplay || c.kinds.includes(kind)).map(c => c.cls),
-  ];
+  ])];
   return (
     <>
       <Section title={isDisplay ? 'Display' : w.type.charAt(0).toUpperCase() + w.type.slice(1)}>
-        <Field label="Class" value={w.widget} list="classes" onCommit={v => setClass(v.trim())} />
-        <datalist id="classes">{classes.map(c => <option key={c} value={c} />)}</datalist>
+        <ClassField value={w.widget} classes={classes} onCommit={setClass} />
         {isDisplay
           ? <Field label="Id" value={w.id} onCommit={v => set(w => { w.id = v; })} />
           : <Select label="Id" value={w.id} options={groups.map(g => g.id)} onChange={v => set(w => { w.id = v; w.index = 0; })} />}
@@ -493,14 +512,13 @@ const COLOR_REF = /^(@[A-Za-z_][A-Za-z0-9_]*|#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})|re
 /** A colour reference: theme "@name", hex, or a stock Rack light colour. Suggests the theme's colours. */
 function ColorField({ label, skin, value, onCommit }: { label: string; skin: Skin; value?: string; onCommit: (v: string) => void }) {
   const names = Object.keys(skin.theme?.colors ?? {});
-  const id = 'colors-' + label.replace(/\W/g, '');
+  const options = [
+    ...names.map(n => ({ value: '@' + n, note: skin.theme!.colors![n] })),
+    ...Object.keys(RACK_COLORS).map(n => ({ value: n, note: 'Rack stock' })),
+  ];
   return (
     <div className="colorfield">
-      <Field label={label} value={value} list={id} onCommit={onCommit} />
-      <datalist id={id}>
-        {names.map(n => <option key={n} value={'@' + n}>{skin.theme!.colors![n]}</option>)}
-        {Object.keys(RACK_COLORS).map(n => <option key={n} value={n}>Rack stock</option>)}
-      </datalist>
+      <Field label={label} value={value} options={options} onCommit={onCommit} />
       <span className={'swatch' + (value && !COLOR_REF.test(value) ? ' bad' : '')} style={{ background: value ? resolveColor(value, skin, 'transparent') : 'transparent' }}
         title={value && !COLOR_REF.test(value) ? 'Not a colour: use @name, #rrggbb or a stock colour' : value ? resolveColor(value, skin, '') : 'default'} />
     </div>
@@ -572,11 +590,11 @@ function ThemeSection({ skin, edit, env }: { skin: Skin; edit: (fn: (d: Skin) =>
   );
 }
 
-function KeyInput({ value, onCommit, mono, list }: { value: string; onCommit: (v: string) => void; mono?: boolean; list?: string }) {
+function KeyInput({ value, onCommit, mono }: { value: string; onCommit: (v: string) => void; mono?: boolean }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   return (
-    <input className={mono ? 'mono' : ''} value={v} list={list} onChange={e => setV(e.target.value)}
+    <input className={mono ? 'mono' : ''} value={v} onChange={e => setV(e.target.value)}
       onBlur={() => { if (v !== value) onCommit(v); }}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(value); }} />
   );

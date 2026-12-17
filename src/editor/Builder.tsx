@@ -11,6 +11,7 @@ import {
 } from './build.ts';
 import { svgTextSize, type Size } from './svgSize.ts';
 import { ControlStage, stageBox } from './ControlStage.tsx';
+import { Combo } from './Combo.tsx';
 
 export interface BuilderProps {
   lib: Library;
@@ -221,12 +222,11 @@ function ArtworkStep({ d, up, parts, svgFiles, texts, natural }: { d: Draft; up:
         </>
       ) : (
         <>
-          <datalist id="builder-svgs">{svgFiles.map(f => <option key={f} value={f} />)}</datalist>
-          <SlotList label="Under it (static)" items={parts.below} texts={texts} onChange={v => setOwn(p => { p.below = v; })} addLabel="+ layer under" />
-          <SlotList label={moving} items={parts.main} texts={texts} min={d.type === 'switch' ? 2 : 1} max={d.type === 'button' ? 2 : d.type === 'switch' ? 12 : 1}
+          <SlotList label="Under it (static)" items={parts.below} texts={texts} svgFiles={svgFiles} onChange={v => setOwn(p => { p.below = v; })} addLabel="+ layer under" />
+          <SlotList label={moving} items={parts.main} texts={texts} svgFiles={svgFiles} min={d.type === 'switch' ? 2 : 1} max={d.type === 'button' ? 2 : d.type === 'switch' ? 12 : 1}
             onChange={v => setOwn(p => { p.main = v; })} addLabel={d.type === 'switch' ? '+ position' : '+ pressed'}
             names={d.type === 'switch' ? i => 'Position ' + i : d.type === 'button' ? i => (i ? 'Pressed' : 'Released') : undefined} />
-          <SlotList label="Over it (static)" items={parts.above} texts={texts} onChange={v => setOwn(p => { p.above = v; })} addLabel="+ layer over" />
+          <SlotList label="Over it (static)" items={parts.above} texts={texts} svgFiles={svgFiles} onChange={v => setOwn(p => { p.above = v; })} addLabel="+ layer over" />
           <p className="hint">
             Paths are relative to the plugin root. Rack reads SVG sizes at 75 DPI, so draw in px (or mm with a matching
             viewBox). Layers are centred on each other.{d.type === 'knob' && ' Draw the rotating part pointing at 12 o\'clock.'}
@@ -269,8 +269,8 @@ function SizeField({ d, up, natural }: { d: Draft; up: Up; natural: number }) {
   );
 }
 
-function SlotList({ label, items, texts, onChange, addLabel, min = 0, max = 8, names }: {
-  label: string; items: Src[]; texts: Record<string, string | null>; onChange: (v: Src[]) => void; addLabel: string;
+function SlotList({ label, items, texts, svgFiles, onChange, addLabel, min = 0, max = 8, names }: {
+  label: string; items: Src[]; texts: Record<string, string | null>; svgFiles: string[]; onChange: (v: Src[]) => void; addLabel: string;
   min?: number; max?: number; names?: (i: number) => string;
 }) {
   return (
@@ -282,7 +282,7 @@ function SlotList({ label, items, texts, onChange, addLabel, min = 0, max = 8, n
         return (
           <div key={i} className="slot">
             {names && <small>{names(i)}</small>}
-            <PathInput value={path} onCommit={v => onChange(items.map((x, j) => (j === i ? { plugin: v.trim() } : x)))} />
+            <Combo className="mono" value={path} options={svgFiles} placeholder="res/components/….svg" onCommit={v => onChange(items.map((x, j) => (j === i ? { plugin: v.trim() } : x)))} />
             <span className={'fstatus ' + (!path ? '' : st === null ? 'missing' : st ? 'loaded' : '')} title={st === null ? 'Not found' : ''} />
             <button className="mini" disabled={items.length <= min} onClick={() => onChange(items.filter((_, j) => j !== i))}>x</button>
           </div>
@@ -290,16 +290,6 @@ function SlotList({ label, items, texts, onChange, addLabel, min = 0, max = 8, n
       })}
       {items.length < max && <button className="mini" onClick={() => onChange([...items, { plugin: '' }])}>{addLabel}</button>}
     </div>
-  );
-}
-
-function PathInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return (
-    <input className="mono" value={v} list="builder-svgs" placeholder="res/components/….svg" onChange={e => setV(e.target.value)}
-      onBlur={() => { if (v !== value) onCommit(v); }}
-      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
   );
 }
 
