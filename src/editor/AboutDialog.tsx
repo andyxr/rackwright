@@ -17,6 +17,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <img src={logo} alt="Rackwright logo" />
           <p><strong>Rackwright</strong> - the VCV Rack module skin editor</p>
           <p>© 2026 Andy Deighton of Ljomi Systems Ltd.</p>
+          <p><a href="https://buymeacoffee.com/ljomi" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee ☕</a></p>
         </div>
         <footer>
           <span className="grow" />
