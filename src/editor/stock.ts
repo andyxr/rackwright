@@ -49,4 +49,4 @@ export const STOCK: StockTemplate[] = [
 
 export const STOCK_LICENSE = 'CC BY-NC 4.0';
 export const STOCK_CREDIT = (file: string) =>
-  'Based on ' + file + '.svg from VCV Rack\'s Component Library, (c) VCV, licensed CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Recoloured in rack-skin-editor.';
+  'Based on ' + file + '.svg from VCV Rack\'s Component Library, (c) VCV, licensed CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Recoloured in rackwright.';

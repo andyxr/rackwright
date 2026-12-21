@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/andyxr/rack-skin-editor/schema/skin.schema.json",
+  "$id": "https://github.com/andyxr/rackwright/schema/skin.schema.json",
   "title": "Rack module skin",
   "description": "One VCV Rack module: its artwork, theme, interface (params/inputs/outputs/lights in enum order) and panel placement. Units are mm, origin top left of the panel.",
   "type": "object",

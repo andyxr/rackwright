@@ -171,7 +171,7 @@ export function layoutSvg(skin: Skin, opts: ExportOptions, assets: ExportAssets,
   }
 
   return '<?xml version="1.0" encoding="UTF-8"?>\n'
-    + '<!-- ' + esc(skin.module.name) + ' layout from rack-skin-editor: 1 unit = 1 mm, origin at the panel\'s top left, the same\n'
+    + '<!-- ' + esc(skin.module.name) + ' layout from rackwright: 1 unit = 1 mm, origin at the panel\'s top left, the same\n'
     + '     numbers as the inspector. Paste the layers over your panel artwork with "paste in place" to line it up. -->\n'
     + '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"\n'
     + '     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"\n'

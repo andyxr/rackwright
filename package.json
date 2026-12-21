@@ -1,7 +1,8 @@
 {
-  "name": "rack-skin-editor",
+  "name": "rackwright",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Drag-and-drop skin editor for VCV Rack modules: artwork first, then controls; exports a spec that plugin repos turn into code.",
   "scripts": {

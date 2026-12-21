@@ -12,7 +12,7 @@ Paste this prompt into an agent that can run commands on your computer, such as 
 Set up Rackwright, a panel editor for VCV Rack modules, on this computer.
 
 1. Check that git and Node 22.18 or later are installed. If not, tell me what's missing and ask before installing anything.
-2. If we're not already in a clone of it, clone https://github.com/andyxr/rack-skin-editor.git. Read its README.md, then run npm install in it.
+2. If we're not already in a clone of it, clone https://github.com/andyxr/rackwright.git. Read its README.md, then run npm install in it.
 3. Find my VCV Rack 2 install (Free or Pro). RACK_DIR must be the folder that contains res/ComponentLibrary. Usual places:
    - Windows: C:/Program Files/VCV/Rack2Free or Rack2Pro
    - Mac: /Applications/VCV Rack 2 Free.app/Contents/Resources (or "Pro")
@@ -31,8 +31,8 @@ To set it up yourself, follow the steps below.
 You need [Node](https://nodejs.org) 22.18 or later, Chrome or Edge (the editor opens and saves folders with the File System Access API), and VCV Rack installed.
 
 ```
-git clone https://github.com/andyxr/rack-skin-editor.git
-cd rack-skin-editor
+git clone https://github.com/andyxr/rackwright.git
+cd rackwright
 npm install
 npm run dev
 ```

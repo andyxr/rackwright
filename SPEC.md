@@ -89,7 +89,7 @@ image the editor shows in its place while designing. They are opaque: artwork un
 A plugin's own controls live in one **component library** shared by all its skins, `design/components.json` by
 default (schema: `schema/components.schema.json`). A skin that uses them points at it with
 `"componentLibrary": "../components.json"` (relative to the skin file; the editor sets it when you place one).
-rack-skin-editor's component builder writes this file; you rarely need to edit it by hand.
+rackwright's component builder writes this file; you rarely need to edit it by hand.
 
 ```json
 {

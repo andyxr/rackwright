@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/andyxr/rack-skin-editor/schema/components.schema.json",
+  "$id": "https://github.com/andyxr/rackwright/schema/components.schema.json",
   "title": "Rack plugin component library",
   "description": "A plugin's own control classes, shared by its skins (each skin's componentLibrary points here). Each entry describes a control as data, so the plugin's generator can write its C++ class. SVG paths are relative to the plugin root.",
   "type": "object",
