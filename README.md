@@ -4,6 +4,8 @@ A drag-and-drop editor for VCV Rack module panels. Start from your artwork, plac
 
 **[Read the guide](https://andyxr.github.io/rackwright/new-module-guide.html)**: setting up a module, lining up artwork with the controls, the editor's features, generating code and releasing. Its source is [docs/new-module-guide.html](docs/new-module-guide.html).
 
+**[Watch the video tutorials](https://www.youtube.com/playlist?list=PLbsFbDutvfoM)** on YouTube.
+
 ## If you use a coding agent
 
 Paste this prompt into an agent that can run commands on your computer, such as Claude Code, Codex or Cursor:
