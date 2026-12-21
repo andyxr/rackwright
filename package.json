@@ -3,6 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
+  "homepage": "https://andyxr.github.io/rackwright/new-module-guide.html",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andyxr/rackwright.git"
+  },
+  "bugs": {
+    "url": "https://github.com/andyxr/rackwright/issues"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
   "type": "module",
   "description": "Drag-and-drop skin editor for VCV Rack modules: artwork first, then controls; exports a spec that plugin repos turn into code.",
   "scripts": {

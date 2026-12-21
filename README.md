@@ -2,7 +2,7 @@
 
 A drag-and-drop editor for VCV Rack module panels. Start from your artwork, place Rack's components (or your plugin's own) on it, and save a skin file that your plugin's own generator turns into C++.
 
-**[docs/new-module-guide.html](docs/new-module-guide.html)** is the full guide: setting up a module, lining up artwork with the controls, the editor's features, generating code and releasing. GitHub shows it as source, so open it in a browser from your clone.
+**[Read the guide](https://andyxr.github.io/rackwright/new-module-guide.html)**: setting up a module, lining up artwork with the controls, the editor's features, generating code and releasing. Its source is [docs/new-module-guide.html](docs/new-module-guide.html).
 
 ## If you use a coding agent
 
@@ -44,10 +44,16 @@ Two environment variables for `npm run dev`:
 - `RACK_DIR`: the Rack folder that contains `res/ComponentLibrary`, where the component artwork is read from. The default is `C:/Program Files/VCV/Rack2Free`, so set it on a Mac or Linux, or if Rack is installed elsewhere. If the folder isn't found, components draw as placeholders.
 - `PLUGIN_DIR` (optional): your plugin's folder, so its fonts and SVGs load without opening the folder in the browser.
 
-Rack 2 Free on a Mac:
+Rack 2 Free on a Mac (for Pro, use `VCV Rack 2 Pro.app`):
 
 ```
 RACK_DIR="/Applications/VCV Rack 2 Free.app/Contents/Resources" PLUGIN_DIR=../your-plugin npm run dev
+```
+
+On Linux, use the folder you unpacked Rack into:
+
+```
+RACK_DIR=~/Rack2Free PLUGIN_DIR=../your-plugin npm run dev
 ```
 
 On Windows, in PowerShell (skip the `RACK_DIR` line if Rack 2 Free is in its default folder):
