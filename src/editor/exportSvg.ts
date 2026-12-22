@@ -7,6 +7,7 @@ import { LIGHT_MM, RACK_BASE, componentDef, lightSize } from '../core/components
 import type { Library } from '../core/library.ts';
 import { resolveColor } from './colors.ts';
 import { guidesOf } from './guides.ts';
+import { download } from './io.ts';
 
 export interface ExportOptions {
   artwork: boolean;     // the panel artwork, as an editable bottom layer (an SVG's own shapes, inlined)
@@ -271,10 +272,6 @@ export async function saveText(text: string, name: string): Promise<string> {
     await out.close();
     return fh.name;
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  download(text, name, 'image/svg+xml');
   return name;
 }

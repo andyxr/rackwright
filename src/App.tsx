@@ -51,6 +51,7 @@ export function App() {
   const [artVersion, setArtVersion] = useState(0); // bumped by the reload button: re-reads the artwork from disk
   const [fitKey, setFitKey] = useState(0);
   const [status, setStatus] = useState('');
+  const [folderHelp, setFolderHelp] = useState(io.folderHelp);
   const [tab, setTab] = useState<'components' | 'interface'>('components');
   const [ghosts, setGhosts] = useState<Offset[]>([]);
   const [pluginRoot, setPluginRoot] = useState<FileSystemDirectoryHandle | null>(null);
@@ -343,7 +344,7 @@ export function App() {
     if (!skin || !source) return;
     const next = await io.save(skin, source);
     dispatch({ type: 'saved', source: next });
-    const saved = 'Saved ' + next.name + (result?.errors.length ? ' (with ' + result.errors.length + ' validation errors)' : '');
+    const saved = (next.file ? 'Saved ' : 'Downloaded ') + next.name + (result?.errors.length ? ' (with ' + result.errors.length + ' validation errors)' : '');
     if (!next.dir || !home) { setStatus(saved); return; }
     setStatus(saved + '. Running gen_skin…');
     setStatus(saved + '; ' + await regenerate(next.dir, next.name));
@@ -520,7 +521,7 @@ export function App() {
             title="Reload the artwork SVG from disk" aria-label="Reload artwork"><RefreshCw size={16} strokeWidth={1.75} /></button>
         )}
         <span className="sep" />
-        <button onClick={openFolder} disabled={!io.canUseFolders()} title={io.canUseFolders() ? 'Open a folder containing *.skin.json' : 'Needs Chrome or Edge'}>Open folder…</button>
+        <button onClick={openFolder} disabled={!io.canUseFolders()} title={io.folderHelp() ?? 'Open a folder containing *.skin.json'}>Open folder…</button>
         <button onClick={loadExample}>Example</button>
         <button onClick={save} disabled={!skin} title="Save (Ctrl+S, Cmd+S on a Mac)">Save</button>
         <button onClick={() => setExporting(true)} disabled={!skin} title="Save a millimetre-accurate SVG of the layout, to line up your panel artwork">Export SVG…</button>
@@ -552,6 +553,12 @@ export function App() {
         </select>
         <button onClick={() => setAbout(true)}>About</button>
       </header>
+      {folderHelp && (
+        <div className="notice" role="status">
+          <span>{folderHelp} Until then, Save downloads the skin file.</span>
+          <button className="mini" onClick={() => setFolderHelp(null)}>Dismiss</button>
+        </div>
+      )}
       {skin ? (
         <CustomCtx.Provider value={custom}>
           <aside className="left">

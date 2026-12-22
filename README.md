@@ -32,6 +32,8 @@ To set it up yourself, follow the steps below.
 
 You need [Node](https://nodejs.org) 22.18 or later, Chrome or Edge (the editor opens and saves folders with the File System Access API), and VCV Rack installed.
 
+Brave turns that API off by default, which leaves **Open folder…** disabled. To use Brave, set `brave://flags/#file-system-access-api` to Enabled and relaunch it.
+
 ```
 git clone https://github.com/andyxr/rackwright.git
 cd rackwright
@@ -44,7 +46,7 @@ Open http://localhost:5173. It starts on Racker, a made-up example module. To wo
 Two environment variables for `npm run dev`:
 
 - `RACK_DIR`: the Rack folder that contains `res/ComponentLibrary`, where the component artwork is read from. The default is `C:/Program Files/VCV/Rack2Free`, so set it on a Mac or Linux, or if Rack is installed elsewhere. If the folder isn't found, components draw as placeholders.
-- `PLUGIN_DIR` (optional): your plugin's folder, so its fonts and SVGs load without opening the folder in the browser.
+- `PLUGIN_DIR` (optional): your plugin's folder, so its fonts and SVGs load without picking the folder in the browser. It doesn't open your skins, and has no effect on the **Open folder…** button.
 
 Rack 2 Free on a Mac (for Pro, use `VCV Rack 2 Pro.app`):
 

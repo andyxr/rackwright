@@ -63,12 +63,15 @@ input:disabled { opacity: .5; }
 ::-webkit-scrollbar-track { background: var(--os8-track); border-left: 1px solid var(--os8-frame); box-shadow: var(--os8-well); }
 ::-webkit-scrollbar-thumb { background: var(--os8-thumb); border: 1px solid var(--os8-frame); box-shadow: var(--os8-bevel); }
 
-.app { display: grid; height: 100vh; grid-template: 'bar bar bar' auto 'pal stage insp' 1fr / 230px 1fr 300px; }
+.app { display: grid; height: 100vh; grid-template: 'bar bar bar' auto 'note note note' auto 'pal stage insp' 1fr / 230px 1fr 300px; }
 .toolbar { grid-area: bar; display: flex; gap: 6px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--os8-frame); background: var(--os8-pinstripe); box-shadow: var(--os8-bevel); text-shadow: var(--os8-emboss); }
 .toolbar > button, .toolbar > strong, .toolbar > select, .toolbar > input, .toolbar .check { flex: none; white-space: nowrap; }
 .toolbar .sep { width: 2px; height: 18px; border-left: 1px solid var(--os8-shade); border-right: 1px solid var(--os8-light); margin: 0 4px; }
 .toolbar .check { display: flex; gap: 3px; align-items: center; color: var(--dim); }
 .toolbar .status { margin-left: auto; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.notice { grid-area: note; display: flex; gap: 10px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--os8-frame); background: var(--panel); color: var(--warn); }
+.notice span { user-select: text; }
 
 .left { grid-area: pal; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--os8-frame); background: var(--panel); box-shadow: var(--os8-bevel); }
 /* Tabs are OS 8 folder tabs: the front one joins the platinum below it. */
