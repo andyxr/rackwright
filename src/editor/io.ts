@@ -13,6 +13,24 @@ export async function loadExample(): Promise<{ skin: Skin; source: Source }> {
 
 export const canUseFolders = () => 'showDirectoryPicker' in window;
 
+/** Why folders can't be opened, and what to do about it; null if they can. */
+export function folderHelp(): string | null {
+  if (canUseFolders()) return null;
+  // The API only exists in secure contexts: https, or http on localhost.
+  if (!window.isSecureContext) return 'Opening folders only works at a localhost address: open Rackwright at http://localhost:' + (location.port || '5173') + ' instead.';
+  if ('brave' in navigator) return 'Brave turns off opening folders by default. Set brave://flags/#file-system-access-api to Enabled and relaunch Brave, or use Chrome or Edge.';
+  return "This browser can't open folders. Use Chrome or Edge.";
+}
+
+/** Saves text as an ordinary download, for browsers without the save dialog. */
+export function download(text: string, name: string, type: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 const SKIP = new Set(['node_modules', 'build', 'dist', 'dep']);
 
 /** *.skin.json under a folder (a plugin root keeps them in design/<module>/), as '/'-separated paths. */
@@ -144,9 +162,14 @@ export async function pluginFile(source: Source, root: FileSystemDirectoryHandle
   return undefined;
 }
 
+/** Writes the skin to its file, asking for one if it has none. Without a save dialog it's downloaded, and the source stays without a file. */
 export async function save(skin: Skin, source: Source): Promise<Source> {
   let file = source.file;
   if (!file) {
+    if (!('showSaveFilePicker' in window)) {
+      download(serialize(skin), source.name, 'application/json');
+      return source;
+    }
     file = await window.showSaveFilePicker({
       suggestedName: source.name,
       types: [{ description: 'Skin file', accept: { 'application/json': ['.json'] } }],
