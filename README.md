@@ -6,9 +6,49 @@ A drag-and-drop editor for VCV Rack module panels. Start from your artwork, plac
 
 **[Watch the video tutorials](https://www.youtube.com/playlist?list=PLbsFbDutvfoM)** on YouTube.
 
+[![The Rackwright editor: the component palette on the left, the Racker example panel on a millimetre grid in the middle, and the inspector for the selected IN jack on the right](docs/img/editor-select-jack.png)](https://andyxr.github.io/rackwright/new-module-guide.html)
+
+## What it does
+
+**Line things up by dragging.** Smart guides snap to centres, edges and even spacing, and show the gaps in mm.
+
+![Dragging the DRIVE knob: a pink line runs through the centres of four knobs, with 12.48 marked in each of the equal gaps](docs/img/aid-smart-guides.png)
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/img/aid-rulers.png" alt="Rulers in mm along the top and left of the canvas, with guides through the FREQ knob and a third guide being dragged at y 66.04"><br>
+      <b>Rulers and guides</b><br>Measured in mm from the panel's top left, so they match your SVG editor.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/img/component-callout.png" alt="RoundBlackKnob enlarged beside its palette tile, with its footprint, its travel and a 10 mm scale bar"><br>
+      <b>Real sizes</b><br>Alt-click a component to see its size, footprint and knob travel.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/img/swap-class.png" alt="The Swap class window for the FREQ knob, with tiles for Rack's knobs, buttons and switches"><br>
+      <b>Swap class</b><br>Try another knob, button or switch. Id, position, name and labels stay.
+    </td>
+    <td rowspan="2" width="50%" valign="top">
+      <img src="docs/img/preview.png" alt="The Racker panel in Preview with its knobs turned, and a readout below showing MODE_PARAM, raw 2, High-pass"><br>
+      <b>Preview</b><br>Turn the controls and see the values your code will read, before you write any.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/img/aid-menu.png" alt="The right-click menu over three selected jacks, with duplicate, group, add labels, swap class, and align and distribute buttons"><br>
+      <b>Work on several at once</b><br>Right-click a selection to group, label, swap, align or distribute it.
+    </td>
+  </tr>
+</table>
+
 ## If you use a coding agent
 
-Paste this prompt into an agent that can run commands on your computer, such as Claude Code, Codex or Cursor:
+Paste this prompt into an agent that can run commands on your computer, such as Claude Code, Codex or Cursor.
+
+<details>
+<summary><b>Show the setup prompt</b></summary>
 
 ```
 Set up Rackwright, a panel editor for VCV Rack modules, on this computer.
@@ -25,6 +65,8 @@ Set up Rackwright, a panel editor for VCV Rack modules, on this computer.
 6. Check that it works: /rack/RoundBlackKnob.svg on the dev server should return an SVG, not an HTML page. If it returns HTML, RACK_DIR is wrong.
 7. Give me the address to open in Chrome or Edge, and the exact command to start Rackwright again next time, with the variables included.
 ```
+
+</details>
 
 To set it up yourself, follow the steps below.
 
